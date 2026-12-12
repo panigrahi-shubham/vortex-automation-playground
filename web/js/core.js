@@ -41,7 +41,8 @@ export function setTitle(t) { document.title = t ? `${t} · VORTEX` : 'VORTEX ·
 
 const CAT_COLORS = {
   Electronics: ['#0e7490', '#cffafe'], Books: ['#6d28d9', '#ede9fe'], Home: ['#b45309', '#fef3c7'],
-  Toys: ['#be123c', '#ffe4e6'], Fashion: ['#15803d', '#dcfce7']
+  Toys: ['#be123c', '#ffe4e6'], Fashion: ['#15803d', '#dcfce7'],
+  Sports: ['#1d4ed8', '#dbeafe'], Beauty: ['#a21caf', '#fae8ff'], Garden: ['#4d7c0f', '#ecfccb']
 };
 /** Local catalog photos with deterministic SVG placeholders for custom products. */
 export function productImage(p, variant = 0) {

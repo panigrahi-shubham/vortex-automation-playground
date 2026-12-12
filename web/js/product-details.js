@@ -4,10 +4,13 @@
 
 const BRANDS = {
   Electronics: ['Voltline', 'Nimbus Audio', 'Arcwave', 'Pixelcraft'],
-  Books: ['Lantern Press', 'Northfield Books', 'Quarry House', 'Inkwell & Co.'],
+  Books: ['Lantern Press', 'Northfield Editions', 'Quarry House', 'Inkwell & Co.'],
   Home: ['Hearth & Grain', 'Stillroom', 'Oakmere', 'Linen Lane'],
   Toys: ['Brightbox', 'Tumble & Co.', 'Little Forge', 'Kitewood'],
-  Fashion: ['Northline', 'Thread & Tide', 'Fieldworks', 'Common Stitch']
+  Fashion: ['Northline', 'Thread & Tide', 'Fieldworks', 'Common Stitch'],
+  Sports: ['Summit Gear', 'Pacefield', 'Ironbark', 'Tidewater Sport'],
+  Beauty: ['Glowhaus', 'Petal & Pine', 'Clearwell', 'Saltbloom'],
+  Garden: ['Greenacre', 'Rootstock', 'Fernhill', 'Sunpatch']
 };
 
 const PROFILES = {
@@ -30,6 +33,18 @@ const PROFILES = {
   Fashion: {
     highlights: ['Free size exchange within 30 days', 'Pre-washed to limit shrinkage', 'Machine washable at 30 °C'],
     specs: (n) => [['Material', ['100% cotton', 'Cotton blend', 'Merino wool', 'Recycled polyester'][n % 4]], ['Fit', ['Regular', 'Relaxed', 'Slim'][n % 3]], ['Care', 'Machine wash 30 °C'], ['Origin', ['Portugal', 'India', 'Vietnam'][n % 3]]]
+  },
+  Sports: {
+    highlights: ['Tested by club coaches', 'Sweat- and weather-resistant', '1-year warranty'],
+    specs: (n) => [['Material', ['Rubber', 'Aluminium', 'Nylon', 'EVA foam'][n % 4]], ['Weight', `${0.2 + (n % 12) / 4} kg`], ['Level', ['Beginner', 'Intermediate', 'Advanced'][n % 3]], ['Warranty', '12 months']]
+  },
+  Beauty: {
+    highlights: ['Dermatologist tested', 'Vegan and cruelty-free', 'Fragrance-free formula'],
+    specs: (n) => [['Volume', `${30 + (n % 6) * 20} ml`], ['Skin type', ['All', 'Dry', 'Oily', 'Sensitive'][n % 4]], ['Shelf life', `${6 + (n % 3) * 6} months after opening`], ['Origin', ['France', 'Korea', 'India'][n % 3]]]
+  },
+  Garden: {
+    highlights: ['UV-stable outdoor materials', 'Tools-free assembly', '2-year guarantee'],
+    specs: (n) => [['Material', ['Galvanised steel', 'FSC wood', 'Recycled plastic', 'Ash wood'][n % 4]], ['Dimensions', `${20 + n % 60} × ${15 + n % 30} cm`], ['Outdoor use', 'Yes'], ['Guarantee', '2 years']]
   }
 };
 
@@ -39,7 +54,7 @@ export function productFacts(p) {
   const n = Number(p.id) || 0;
   const brands = BRANDS[p.category] || ['Vortex Basics'];
   const profile = PROFILES[p.category] || FALLBACK;
-  return { brand: brands[n % brands.length], highlights: profile.highlights, specs: profile.specs(n) };
+  return { brand: p.brand || brands[n % brands.length], highlights: profile.highlights, specs: profile.specs(n) };
 }
 
 /** Adds business days (Mon-Fri) to a date. */

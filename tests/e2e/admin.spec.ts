@@ -35,7 +35,7 @@ test.describe('Admin console', () => {
     const prices = (await adminPage.productRows.getByTestId('cell-price').allInnerTexts()).map(money);
     expect(prices).toEqual([...prices].sort((a, b) => b - a));
     await adminPage.filter.fill('books');
-    await expect(adminPage.productRows.getByTestId('cell-category')).toHaveText(Array(8).fill('Books'));
+    await expect(adminPage.productRows.getByTestId('cell-category')).toHaveText(Array(10).fill('Books')); // 26 books since SRS CAT-01; the table shows 10 per page
     await adminPage.filter.fill('zzz');
     await expect(page.getByTestId('admin-no-results')).toBeVisible();
     await adminPage.filter.clear();

@@ -200,24 +200,27 @@ const SORTS = ['', 'price_asc', 'price_desc', 'name_asc', 'name_desc', 'rating',
 api.get('/categories', (req, res) => res.json(CATEGORIES.map(c => ({ name: c, count: db.products.filter(p => p.category === c).length }))));
 
 api.get('/products', optionalUser, (req, res) => {
-  const { q = '', category = '', sort = '', minPrice, maxPrice, inStock, minRating, onSale } = req.query;
+  const { q = '', category = '', sort = '', minPrice, maxPrice, inStock, minRating, onSale, brand = '' } = req.query;
   const num = (v, d) => (v === undefined || v === '' ? d : Number(v));
   const page = num(req.query.page, 1), limit = num(req.query.limit, 12);
   if (!SORTS.includes(sort)) return fail(res, 400, `Invalid sort. Use one of: ${SORTS.filter(Boolean).join(', ')}`);
   if (!Number.isInteger(page) || page < 1) return fail(res, 400, 'page must be a positive integer');
   if (!Number.isInteger(limit) || limit < 1 || limit > 50) return fail(res, 400, 'limit must be between 1 and 50');
   const cats = String(category).split(',').filter(Boolean);
+  const brands = String(brand).split(',').filter(Boolean);
   const term = String(q).trim();
-  let list = db.products.filter(p => {
-    const hit = bug(req) ? p.name.includes(term) : p.name.toLowerCase().includes(term.toLowerCase()); // BUG-04
-    return hit
-      && (!cats.length || cats.includes(p.category))
-      && (minPrice === undefined || minPrice === '' || p.price >= +minPrice)
-      && (maxPrice === undefined || maxPrice === '' || p.price <= +maxPrice)
-      && (inStock !== 'true' || p.stock > 0)
-      && (!minRating || p.rating >= +minRating)
-      && (onSale !== 'true' || p.onSale);
-  });
+  // each test is one facet; a facet's counts ignore its own selection (SRS CAT-02)
+  const tests = {
+    q: p => (bug(req) ? p.name.includes(term) : p.name.toLowerCase().includes(term.toLowerCase())), // BUG-04
+    category: p => !cats.length || cats.includes(p.category),
+    brand: p => !brands.length || brands.includes(p.brand),
+    price: p => (minPrice === undefined || minPrice === '' || p.price >= +minPrice) && (maxPrice === undefined || maxPrice === '' || p.price <= +maxPrice),
+    inStock: p => inStock !== 'true' || p.stock > 0,
+    rating: p => !minRating || p.rating >= +minRating,
+    onSale: p => onSale !== 'true' || p.onSale
+  };
+  const passes = (p, skip) => Object.entries(tests).every(([k, fn]) => k === skip || fn(p));
+  let list = db.products.filter(p => passes(p));
   const by = {
     price_asc: (a, b) => a.price - b.price, price_desc: (a, b) => b.price - a.price,
     name_asc: (a, b) => a.name.localeCompare(b.name), name_desc: (a, b) => b.name.localeCompare(a.name),
@@ -228,8 +231,67 @@ api.get('/products', optionalUser, (req, res) => {
   const pages = Math.max(1, Math.ceil(list.length / limit));
   let start = (page - 1) * limit;
   if (bug(req) && page > 1) start -= 1; // BUG-07: page 2+ repeats the last item of the previous page
+  const tally = (skip, key) => { // facet counts, only built when asked for
+    const counts = {};
+    for (const p of db.products) if (passes(p, skip)) { const v = key(p); if (v != null) counts[v] = (counts[v] || 0) + 1; }
+    return counts;
+  };
+  const facets = () => ({
+    category: CATEGORIES.map(c => ({ value: c, count: tally('category', p => p.category)[c] || 0 })),
+    brand: Object.entries(tally('brand', p => p.brand)).map(([value, count]) => ({ value, count })).sort((a, b) => a.value.localeCompare(b.value)),
+    onSale: db.products.filter(p => passes(p, 'onSale') && p.onSale).length,
+    inStock: db.products.filter(p => passes(p, 'inStock') && p.stock > 0).length
+  });
   res.set('X-Total-Count', String(list.length));
-  res.json({ total: list.length, page, pages, limit, items: list.slice(start, start + limit) });
+  const include = String(req.query.include || '').split(',');
+  const body = { total: list.length, page, pages, limit, items: list.slice(start, start + limit) };
+  if (include.includes('facets')) body.facets = facets();
+  if (include.includes('didYouMean') && !list.length && term) { const hint = didYouMean(term); if (hint) body.didYouMean = hint; }
+  res.json(body);
+});
+
+/* ---------- SRS CAT-03: search suggestions and "did you mean" ---------- */
+function editDistance(a, b) {
+  const row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = row[0]; row[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const cur = row[j];
+      row[j] = Math.min(row[j] + 1, row[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = cur;
+    }
+  }
+  return row[b.length];
+}
+function vocabulary() {
+  const words = new Set();
+  for (const p of db.products) for (const w of p.name.toLowerCase().split(/[^a-z0-9]+/)) if (w.length >= 3 && !/^\d+$/.test(w)) words.add(w);
+  return [...words];
+}
+/** Corrects each unknown word to the closest catalog word (distance 1 for short words, 2 otherwise). */
+function didYouMean(term) {
+  const vocab = vocabulary();
+  let changed = false;
+  const fixed = term.toLowerCase().split(/\s+/).filter(Boolean).map(w => {
+    if (w.length < 3 || vocab.includes(w)) return w;
+    const max = w.length <= 4 ? 1 : 2;
+    let best = null, bestD = max + 1;
+    for (const v of vocab) { const d = editDistance(w, v); if (d < bestD || (d === bestD && v < best)) { best = v; bestD = d; } }
+    if (best && bestD <= max) { changed = true; return best; }
+    return w;
+  }).join(' ');
+  return changed ? fixed : null;
+}
+api.get('/search/suggest', (req, res) => {
+  const term = String(req.query.q || '').trim().toLowerCase();
+  if (term.length < 2) return res.json({ query: term, suggestions: [], categories: [] });
+  const hits = db.products.filter(p => p.name.toLowerCase().includes(term));
+  // names that start with the term first, then the rest; both alphabetical
+  hits.sort((a, b) => Number(!a.name.toLowerCase().startsWith(term)) - Number(!b.name.toLowerCase().startsWith(term)) || a.name.localeCompare(b.name));
+  const categories = CATEGORIES.filter(c => c.toLowerCase().includes(term) || hits.some(p => p.category === c)).slice(0, 3);
+  const out = { query: term, suggestions: hits.slice(0, 8).map(p => ({ id: p.id, name: p.name, category: p.category, price: p.price })), categories };
+  if (!hits.length) { const hint = didYouMean(term); if (hint) out.didYouMean = hint; }
+  res.json(out);
 });
 
 function optionalUser(req, res, next) {
@@ -250,6 +312,21 @@ api.get('/deal', (req, res) => {
   res.json({ product: p, percentOff: 5 + Math.floor(Math.random() * 6) * 5, endsAt: new Date(Date.now() + 3600e3).toISOString() });
 });
 api.get('/products/:id', (req, res) => { const p = findProduct(req, res); if (p) res.json(p); });
+// SRS PDP-03: products bought in the same orders, topped up with the best-rated items from the same category
+api.get('/products/:id/also-bought', (req, res) => {
+  const p = findProduct(req, res); if (!p) return;
+  const score = {};
+  for (const o of db.orders) {
+    const ids = (o.items || []).map(i => i.productId);
+    if (!ids.includes(p.id)) continue;
+    for (const id of ids) if (id !== p.id) score[id] = (score[id] || 0) + 1;
+  }
+  const fromOrders = Object.entries(score).sort((a, b) => b[1] - a[1] || a[0] - b[0]).map(([id]) => db.products.find(x => x.id === +id)).filter(Boolean);
+  const sameCategory = db.products.filter(x => x.category === p.category && x.id !== p.id && x.stock > 0 && !score[x.id])
+    .sort((a, b) => b.rating - a.rating || a.id - b.id);
+  const items = [...fromOrders, ...sameCategory].slice(0, 6);
+  res.json({ productId: p.id, items: items.map(x => ({ ...x, source: score[x.id] ? 'orders' : 'category' })) });
+});
 api.get('/products/:id/reviews', (req, res) => {
   const p = findProduct(req, res); if (!p) return;
   res.json(db.reviews.filter(r => r.productId === p.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)));

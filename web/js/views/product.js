@@ -1,5 +1,5 @@
 import { $, $$, api, esc, money, stars, productImage, toast, state, isAuthed, setTitle, fmtDate, field, showErrors, clearErrors, formAlert, busy, ApiError, isDatabaseMode } from '../core.js';
-import { addToCart, toggleWishlist } from './shop.js';
+import { addToCart, toggleWishlist, productCard, bindCardActions } from './shop.js';
 import { productFacts, deliveryEstimates, formatWindow, shortDate } from '../product-details.js';
 
 export async function render(el, { params, isCurrent }) {
@@ -35,7 +35,7 @@ export async function render(el, { params, isCurrent }) {
         <h1 data-testid="product-title">${esc(p.name)}</h1>
         <p class="small muted" style="margin:-4px 0 8px">by <span data-testid="product-brand">${esc(facts.brand)}</span></p>
         <p><a href="#reviews" id="jump-reviews">${stars(p.rating, p.reviewCount)}</a></p>        <p class="price" style="font-size:26px" data-testid="product-price">${money(p.price)}${p.originalPrice ? `<s>${money(p.originalPrice)}</s> <span class="badge warn">Save ${Math.round((1 - p.price / p.originalPrice) * 100)}%</span>` : ''}</p>
-        <p data-testid="stock-status">${p.stock === 0 ? '<span class="stock-out">Out of stock</span>' : p.stock <= 3 ? `<span class="stock-low">Hurry — only ${p.stock} left!</span>` : `<span class="badge ok">In stock</span> <span class="small muted">${p.stock} available</span>`}</p>
+        <p data-testid="stock-status">${p.stock === 0 ? '<span class="stock-out">Out of stock</span>' : p.stock <= 5 ? `<span class="stock-low" data-testid="low-stock">Hurry — only ${p.stock} left!</span>` : `<span class="badge ok">In stock</span> <span class="small muted">${p.stock} available</span>`}</p>
         <form id="buy-form" novalidate>
           ${p.variants ? `
             <fieldset class="field" data-field="size" style="border:0;padding:0;margin:0 0 14px"><legend class="label">Size</legend>
@@ -222,8 +222,23 @@ export async function render(el, { params, isCurrent }) {
       }, 'Posting…');
     };
   }
+  if (!db) alsoBought(el, p, isCurrent);
 }
 
 
 
 
+
+/* SRS PDP-03: "Customers also bought" row (memory mode; the PostgreSQL API has no co-purchase data) */
+async function alsoBought(el, p, isCurrent) {
+  let d;
+  try { d = await api(`/products/${p.id}/also-bought`, { quiet: true }); } catch { return; }
+  if (!isCurrent() || !d.items.length) return;
+  const section = document.createElement('section');
+  section.className = 'also-bought';
+  section.setAttribute('aria-labelledby', 'also-bought-title');
+  section.dataset.testid = 'also-bought';
+  section.innerHTML = `<h2 id="also-bought-title">Customers also bought</h2><div class="products also-bought-row">${d.items.map(productCard).join('').replace(/data-testid="([^"]+)"/g, 'data-testid="also-bought-$1"')}</div>`;
+  el.append(section);
+  bindCardActions(section, id => d.items.find(x => x.id === id));
+}

@@ -105,7 +105,7 @@ test.describe('wishlist', () => {
 
 test('categories and meta', async ({ guestApi }) => {
   const cats = await ShopApi.ok(await guestApi.get('/categories'));
-  expect(cats.map((c: { name: string }) => c.name)).toEqual(['Electronics', 'Books', 'Home', 'Toys', 'Fashion']);
+  expect(cats.map((c: { name: string }) => c.name)).toEqual(['Electronics', 'Books', 'Home', 'Toys', 'Fashion', 'Sports', 'Beauty', 'Garden']);
   const meta = await ShopApi.ok(await guestApi.get('/meta'));
   expect(meta.shipping.map((s: { id: string }) => s.id)).toEqual(['standard', 'express', 'nextday']);
   expect(meta.countries.map((c: { code: string }) => c.code)).toEqual(['IN', 'US', 'UK']);

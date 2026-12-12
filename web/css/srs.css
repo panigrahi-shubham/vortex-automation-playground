@@ -31,3 +31,11 @@
 .order-timeline li.done::after { background: var(--accent, #1f5f4a); }
 .order-timeline .when { display: block; font-size: 11.5px; }
 @media (max-width: 640px) { .order-timeline { grid-template-columns: 1fr; } .order-timeline li::after { display: none; } }
+
+/* ---------- Phase 2: search suggestions, facets, also bought ---------- */
+.search-suggest-wrap { position: relative; }
+.search-suggestions { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 40; margin: 0; padding: 4px; list-style: none; background: var(--card, #fff); border: 1px solid var(--line, #e5e5e5); border-radius: 10px; box-shadow: 0 12px 28px rgba(0,0,0,.12); max-height: 320px; overflow-y: auto; }
+.search-suggestions li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 10px; border-radius: 6px; cursor: pointer; }
+.search-suggestions li[aria-selected="true"], .search-suggestions li[role="option"]:hover { background: var(--hover, #f2f2f2); }
+.also-bought { margin-top: 36px; }
+.also-bought-row { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }

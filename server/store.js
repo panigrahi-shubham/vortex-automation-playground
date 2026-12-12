@@ -1,5 +1,7 @@
 // In-memory data store. Everything here is wiped by POST /api/reset.
 const { CATEGORIES, SHIPPING, COUNTRIES } = require('./catalog-metadata.cjs');
+const { brandFor, extendedProducts, extendedReviews } = require('./catalog-extended.cjs');
+const ORIGINAL = ['Electronics', 'Books', 'Home', 'Toys', 'Fashion'];
 
 const CATALOG = {
   Electronics: [
@@ -28,7 +30,7 @@ function seedProducts() {
   const list = [];
   let id = 1;
   for (let round = 0; round < 8; round++) {
-    for (const cat of CATEGORIES) {
+    for (const cat of ORIGINAL) {
       const [name, price] = CATALOG[cat][round];
       const n = id;
       const p = {
@@ -36,6 +38,7 @@ function seedProducts() {
         sku: `SL-${cat.slice(0, 3).toUpperCase()}-${String(n).padStart(3, '0')}`,
         name,
         category: cat,
+        brand: brandFor(n, cat),
         price,
         // every 7th item is out of stock, every 9th is low stock
         stock: n % 7 === 0 ? 0 : n % 9 === 0 ? 2 : 20 + ((n * 13) % 40),
@@ -57,7 +60,7 @@ function seedProducts() {
       id++;
     }
   }
-  return list;
+  return list.concat(extendedProducts(CATEGORIES, id)); // SRS CAT-01: ids 41-208
 }
 
 function seedUsers() {
@@ -118,6 +121,7 @@ function seedReviews() {
     }
   }
   // verified-buyer badge and helpful votes, deterministic per review id
+  r.push(...extendedReviews(seedProducts().filter(p => p.id > 40), id));
   for (const review of r) { review.verified = review.id % 3 !== 0; review.helpful = (review.id * 7) % 23; }
   return r;
 }
@@ -148,7 +152,7 @@ function reset() {
   db.idempotency = {};   // `${username}:${Idempotency-Key}` -> order id (PAY-05)
   db.chaos = { ...DEFAULT_CHAOS };
   db.nextOrder = 100001;
-  db.nextProduct = 41;
+  db.nextProduct = db.products.length + 1;
   db.nextReview = 1000;
   db.nextMail = 1;
   recomputeRatings();

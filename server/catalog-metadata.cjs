@@ -1,5 +1,5 @@
 // Shared read-only configuration. This module never initializes the memory store.
-const CATEGORIES = ['Electronics', 'Books', 'Home', 'Toys', 'Fashion'];
+const CATEGORIES = ['Electronics', 'Books', 'Home', 'Toys', 'Fashion', 'Sports', 'Beauty', 'Garden'];
 const SHIPPING = {
   standard: { label: 'Standard (5-7 days)', price: 5.99, freeOver: 100 },
   express: { label: 'Express (2-3 days)', price: 14.99 },
