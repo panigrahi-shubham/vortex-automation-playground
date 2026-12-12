@@ -314,12 +314,18 @@
           <tr><td><code>FLAT50</code></td><td>$50 off orders over $200</td></tr>
           <tr><td><code>FREESHIP</code></td><td>Free shipping</td></tr>
           <tr><td><code>EXPIRED20</code></td><td>Always rejected as expired</td></tr>
+          <tr><td><code>MIN50</code></td><td>10% off when the subtotal is at least $50</td></tr>
+          <tr><td><code>ONCE5</code></td><td>$5 off, once per account (used up when an order is placed)</td></tr>
+          <tr><td><code>BOOKS15</code></td><td>15% off Books items only; needs a book in the cart (whole cart when seeded bugs are on, BUG-09)</td></tr>
         </tbody>
       </table></div>
       <h3>Checkout and orders</h3>
       <ul>
         <li>Send an <code>Idempotency-Key</code> header with <code>POST /api/checkout</code>. Repeating the key returns the first order with status 200 and <code>Idempotent-Replayed: true</code>.</li>
         <li>Orders move Placed → Processing → Shipped → Delivered every 15 seconds by default (Chaos panel setting). Each step emails the Test Inbox.</li>
+        <li>Payment methods: card, Vortex Pay wallet (<code>declined@vortexpay.test</code> is declined), UPI (Indian addresses only; IDs starting <code>fail@</code> are declined) and cash on delivery (orders up to $500).</li>
+        <li>Guest checkout: <strong>Continue as guest</strong> on the sign-in page, or <code>POST /api/guest</code>. Guests give an email at the address step and can create an account on the confirmation page.</li>
+        <li>Shipped orders get a carrier and tracking number. Placed and Processing orders can cancel some items; Delivered orders can be returned for 30 days (Requested → Approved → Refunded).</li>
       </ul>
       <h3>Per-user test controls (legacy memory mode, not available in production)</h3>
       <p>Each call needs your bearer token and changes only your own data, so parallel tests do not collide.</p>
@@ -330,6 +336,9 @@
           <tr><td><code>POST /api/test/orders/:id/advance</code></td><td>Body <code>{ status }</code> (optional). Moves your order forward without waiting.</td></tr>
           <tr><td><code>POST /api/test/reset-me</code></td><td>Clears your cart, wishlist, orders, inbox messages and votes.</td></tr>
           <tr><td><code>POST /api/products/:id/reviews/:reviewId/helpful</code></td><td>Marks a review helpful, once per user.</td></tr>
+          <tr><td><code>POST /api/test/cart/:lineId/reprice</code></td><td>Body <code>{ oldPrice }</code>. Pretends a line in your cart was added at another price, so the cart shows the price-change notice.</td></tr>
+          <tr><td><code>POST /api/test/returns/:id/advance</code></td><td>Moves your return to its next status (or the <code>status</code> you send).</td></tr>
+          <tr><td><code>GET / POST / DELETE /api/test/clock</code></td><td>Your own clock: <code>{ now }</code> or <code>{ advanceDays }</code>. It affects return windows and parcel tracking. For one request, send the header <code>x-vortex-clock: &lt;ISO date&gt;</code> instead.</td></tr>
         </tbody>
       </table></div>
       <h3>Selectors policy</h3>

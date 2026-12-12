@@ -358,7 +358,7 @@ function guestUpgradeForm(ad) {
     <form id="upgrade-form" novalidate data-testid="upgrade-form">
       <div data-form-alert hidden role="alert"></div>
       ${field({ name: 'name', label: t("Full name"), value: ad.fullName || '', testid: 'upgrade-name', attrs: 'autocomplete="name"' })}
-      ${field({ name: 'email', label: t("Email"), type: 'email', value: (state.user && !String(state.user.email).endsWith('@guest.vortex.test')) ? state.user.email : '', testid: 'upgrade-email', attrs: 'autocomplete="email"' })}
+      ${field({ name: 'email', label: t("Email"), type: 'email', value: ad.email || ((state.user && !String(state.user.email).endsWith('@guest.vortex.test')) ? state.user.email : ''), testid: 'upgrade-email', attrs: 'autocomplete="email"' })}
       ${field({ name: 'username', label: t("Username"), testid: 'upgrade-username', attrs: 'autocomplete="username"' })}
       ${field({ name: 'password', label: t("Password"), type: 'password', testid: 'upgrade-password', hint: t("Min 8 characters with upper, lower case and a number"), attrs: 'autocomplete="new-password"' })}
       ${field({ name: 'confirmPassword', label: t("Confirm password"), type: 'password', testid: 'upgrade-confirm', attrs: 'autocomplete="new-password"' })}

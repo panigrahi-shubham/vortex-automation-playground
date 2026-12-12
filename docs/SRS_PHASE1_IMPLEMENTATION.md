@@ -1,6 +1,6 @@
 # SRS Phase 1 — implementation report
 
-Phase 1 of the Vortex Automation Playground SRS ("Store and Practice split") is implemented for **legacy memory mode**, with partial PostgreSQL support noted per requirement. Phases 2–4 are not started.
+Phase 1 of the Vortex Automation Playground SRS ("Store and Practice split") is implemented for **legacy memory mode**, with partial PostgreSQL support noted per requirement. Phase 2 is described in [SRS_PHASE2_IMPLEMENTATION.md](SRS_PHASE2_IMPLEMENTATION.md); phases 3–4 are not started.
 
 Verified on 12 Dec 2026 (local, legacy memory mode, Chromium):
 
