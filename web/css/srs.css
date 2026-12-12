@@ -1,0 +1,33 @@
+/* SRS Phase 1 - product page, checkout confirmation and order tracking styles */
+.pdp-delivery { margin-top: 18px; padding: 14px 16px; }
+.pdp-delivery p { margin: 0 0 6px; }
+.pdp-delivery p:last-child { margin-bottom: 0; }
+.pdp-sub { font-size: 15px; margin: 18px 0 6px; }
+.review-summary { margin-bottom: 12px; }
+.review-bars { list-style: none; padding: 0; margin: 0; max-width: 340px; }
+.review-bars li { display: grid; grid-template-columns: 52px 1fr 28px; gap: 8px; align-items: center; font-size: 13px; margin: 3px 0; }
+.review-bars .bar { height: 8px; border-radius: 4px; background: var(--surface-2, #eee); overflow: hidden; }
+.review-bars .bar > span { display: block; height: 100%; background: var(--accent, #1f5f4a); }
+.review-controls { gap: 14px; margin: 0 0 12px; flex-wrap: wrap; }
+.review-controls select { width: auto; min-height: 32px; font-size: 13px; padding: 2px 8px; }
+
+/* PAY-04 confirmation */
+.confirm-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin: 18px 0; text-align: left; }
+.confirm-grid .card { padding: 14px 16px; }
+.confirm-grid h2 { font-size: 15px; margin: 0 0 8px; }
+.confirm-grid p, .confirm-grid ul { margin: 0 0 4px; font-size: 14px; }
+.confirm-items { list-style: none; padding: 0; }
+.confirm-items li { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
+.confirm-totals td { padding: 2px 0; } .confirm-totals td:last-child { text-align: right; }
+
+/* ORD-01 timeline */
+.order-timeline { list-style: none; padding: 0; margin: 12px 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.order-timeline li { position: relative; padding-top: 22px; font-size: 13px; color: var(--muted, #78716c); }
+.order-timeline li::before { content: ''; position: absolute; top: 4px; left: 0; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--line, #ccc); background: var(--surface, #fff); }
+.order-timeline li::after { content: ''; position: absolute; top: 10px; left: 16px; right: -2px; height: 2px; background: var(--line, #ddd); }
+.order-timeline li:last-child::after { display: none; }
+.order-timeline li.done { color: var(--ink, #1c1917); }
+.order-timeline li.done::before { background: var(--accent, #1f5f4a); border-color: var(--accent, #1f5f4a); }
+.order-timeline li.done::after { background: var(--accent, #1f5f4a); }
+.order-timeline .when { display: block; font-size: 11.5px; }
+@media (max-width: 640px) { .order-timeline { grid-template-columns: 1fr; } .order-timeline li::after { display: none; } }

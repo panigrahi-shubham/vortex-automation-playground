@@ -3,7 +3,7 @@ import { t } from '../locale.js';
 
 const ALL_SORTS = [['', 'Featured'], ['price_asc', 'Price: low to high'], ['price_desc', 'Price: high to low'], ['name_asc', 'Name: A–Z'], ['name_desc', 'Name: Z–A'], ['rating', 'Top rated'], ['newest', 'Newest']];
 const SORTS = () => ALL_SORTS;
-const KEYS = ['q', 'category', 'sort', 'page', 'limit', 'minPrice', 'maxPrice', 'inStock', 'minRating'];
+const KEYS = ['q', 'category', 'sort', 'page', 'limit', 'minPrice', 'maxPrice', 'inStock', 'minRating', 'onSale'];
 
 /* ---------- shared card + actions (also used by wishlist / product page) ---------- */
 export function productCard(p) {
@@ -89,7 +89,7 @@ export async function list(el, { query, isCurrent }) {
         <h2 id="vortex-hero-title">${t('Everyday finds.')}<br><em>${t('Endless possibilities.')}</em></h2>
         <p>${t('Discover considered essentials for your desk, your home, and everything in between.')}</p>
         <div class="row"><a class="btn" href="#vortex-catalog">${t('Explore the collection')} <span aria-hidden="true">↗</span></a><a class="vortex-hero-secondary" href="/showroom">${t('Step into 3D')} <span aria-hidden="true">→</span></a></div>
-        <span class="vortex-hero-note">${t('A practice store. Every interaction is a chance to learn.')}</span>
+        <span class="vortex-hero-note" data-practice-only>${t('A practice store. Every interaction is a chance to learn.')}</span>
       </div>
       <div class="vortex-hero-media"><img src="/assets/products/vortex-hero.webp" width="1200" height="800" alt="${t('Headphones and a compact speaker on sculptural studio plinths')}" fetchpriority="high"><a class="vortex-hero-float" href="/shop?category=Electronics">${t('Find your next favorite')} <span aria-hidden="true">↗</span></a></div>
     </section>

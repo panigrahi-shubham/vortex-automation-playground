@@ -283,6 +283,58 @@
       </ul>
     </section>
 
+    <section class="guide-section" aria-labelledby="automation-reference-title" data-testid="guide-automation-reference">
+      <h2 id="automation-reference-title">Automation reference: modes, test values and test controls</h2>
+      <h3>Store and Practice modes</h3>
+      <p>Practice mode (default) shows UI Lab, 3D Studio, Business, Test Inbox, API testing and the Chaos panel. Store mode hides them so the site looks like a normal shop. Every tester page still opens by URL in both modes.</p>
+      <ul>
+        <li>Switch with the footer button or the account menu, or open any page with <code>?mode=store</code> or <code>?mode=practice</code>.</li>
+        <li>Tests can set <code>localStorage['vortex.mode']</code> to <code>store</code> or <code>practice</code> before the page loads.</li>
+        <li><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd> opens the Chaos panel in either mode. <kbd>Ctrl</kbd>+<kbd>K</kbd> opens search.</li>
+        <li><code>localStorage['shoplab.cookies']</code> still suppresses the cookie banner.</li>
+      </ul>
+      <h3>Test cards</h3>
+      <p>Use any future expiry date, any 3-digit CVV and any name.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th scope="col">Card number</th><th scope="col">Result</th></tr></thead>
+        <tbody>
+          <tr><td><code>4242 4242 4242 4242</code></td><td>Success</td></tr>
+          <tr><td><code>4000 0000 0000 0002</code></td><td>Declined</td></tr>
+          <tr><td><code>4000 0000 0000 9995</code></td><td>Insufficient funds</td></tr>
+          <tr><td><code>4000 0000 0000 0069</code></td><td>Expired card</td></tr>
+          <tr><td><code>4000 0027 6000 3184</code> or <code>4000 0000 0000 3220</code></td><td>3-D Secure challenge (code 123456)</td></tr>
+          <tr><td><code>4000 0000 0000 0119</code></td><td>Network timeout: HTTP 504 after 10 seconds, no order</td></tr>
+        </tbody>
+      </table></div>
+      <h3>Coupons</h3>
+      <div class="table-wrap"><table>
+        <thead><tr><th scope="col">Code</th><th scope="col">Effect</th></tr></thead>
+        <tbody>
+          <tr><td><code>SAVE10</code></td><td>10% off (1% when seeded bugs are on, BUG-05)</td></tr>
+          <tr><td><code>FLAT50</code></td><td>$50 off orders over $200</td></tr>
+          <tr><td><code>FREESHIP</code></td><td>Free shipping</td></tr>
+          <tr><td><code>EXPIRED20</code></td><td>Always rejected as expired</td></tr>
+        </tbody>
+      </table></div>
+      <h3>Checkout and orders</h3>
+      <ul>
+        <li>Send an <code>Idempotency-Key</code> header with <code>POST /api/checkout</code>. Repeating the key returns the first order with status 200 and <code>Idempotent-Replayed: true</code>.</li>
+        <li>Orders move Placed → Processing → Shipped → Delivered every 15 seconds by default (Chaos panel setting). Each step emails the Test Inbox.</li>
+      </ul>
+      <h3>Per-user test controls (legacy memory mode, not available in production)</h3>
+      <p>Each call needs your bearer token and changes only your own data, so parallel tests do not collide.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th scope="col">Endpoint</th><th scope="col">What it does</th></tr></thead>
+        <tbody>
+          <tr><td><code>POST /api/test/seed</code></td><td>Body <code>{ cart: [{ productId, qty }], coupon, orders: [{ status, items: [{ productId, qty }] }] }</code>. Builds a cart and orders already in a given status.</td></tr>
+          <tr><td><code>POST /api/test/orders/:id/advance</code></td><td>Body <code>{ status }</code> (optional). Moves your order forward without waiting.</td></tr>
+          <tr><td><code>POST /api/test/reset-me</code></td><td>Clears your cart, wishlist, orders, inbox messages and votes.</td></tr>
+          <tr><td><code>POST /api/products/:id/reviews/:reviewId/helpful</code></td><td>Marks a review helpful, once per user.</td></tr>
+        </tbody>
+      </table></div>
+      <h3>Selectors policy</h3>
+      <p>Every interactive element has an accessible role and name and a kebab-case <code>data-testid</code>. Existing test IDs, routes and API paths are never renamed or removed.</p>
+    </section>
     <section class="guide-section" aria-labelledby="checklist-title">
       <h2 id="checklist-title">Manual results checklist</h2>
       <p class="guide-intro">Use these local checkboxes only after recording evidence elsewhere. They are not saved, submitted, or treated as deployment certification.</p>

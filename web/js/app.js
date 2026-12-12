@@ -1,6 +1,31 @@
 import { $, $$, state, store, api, esc, navigate, isAuthed, isAdmin, setAuth, refreshCounts, toast, ApiError, loadRuntime, isDatabaseMode, runtime, busy } from './core.js';
 import { language, setLanguage, t } from './locale.js';
 
+/* ---------------- store / practice mode (SRS MODE-01..06) ---------------- */
+// The inline script in index.html sets <html data-mode> before first paint; this keeps it in sync.
+export const currentMode = () => (document.documentElement.dataset.mode === 'store' ? 'store' : 'practice');
+export function setMode(mode) {
+  const next = mode === 'store' ? 'store' : 'practice';
+  document.documentElement.dataset.mode = next;
+  store.set('vortex.mode', next);
+  if (next === 'store') { $('#chaos').open = false; $('#chaos').classList.remove('chaos-forced'); }
+  drawModeControls();
+  document.dispatchEvent(new CustomEvent('mode-changed', { detail: { mode: next } }));
+}
+function drawModeControls() {
+  const brand = $('[data-testid=brand]');
+  brand.setAttribute('aria-label', currentMode() === 'store' ? brand.dataset.storeLabel : brand.dataset.practiceLabel);
+  const label = currentMode() === 'store' ? 'Switch to Practice mode' : 'Switch to Store mode';
+  $$('[data-testid=mode-toggle], [data-testid=menu-mode-toggle]').forEach(b => { b.textContent = label; b.setAttribute('aria-label', label); });
+}
+$('#mode-toggle').onclick = () => { setMode(currentMode() === 'store' ? 'practice' : 'store'); toast(currentMode() === 'store' ? 'Store mode: tester tools hidden' : 'Practice mode: tester tools shown', 'info'); };
+drawModeControls();
+
+/* categories dropdown in the header */
+const catBtn = $('#nav-categories-btn'), catMenu = $('#nav-categories-menu');
+catBtn.onclick = e => { e.stopPropagation(); const open = !catMenu.classList.contains('open'); catMenu.classList.toggle('open', open); catBtn.setAttribute('aria-expanded', String(open)); };
+document.addEventListener('click', e => { if (!e.target.closest('.nav-categories')) { catMenu.classList.remove('open'); catBtn.setAttribute('aria-expanded', 'false'); } });
+
 const languageSelect = $('#vortex-language');
 languageSelect.value = language();
 languageSelect.onchange = () => {
@@ -100,20 +125,24 @@ function renderHeader() {
     <div class="menu" id="user-menu" role="menu" aria-label="Account">
       <div class="small muted" style="padding:6px 10px">Signed in as <strong data-testid="signed-in-as">${esc(u.username)}</strong></div><hr>
       <a role="menuitem" href="/account" data-testid="menu-account">My account</a>
-      <a role="menuitem" href="/practice" data-testid="vortex-menu-practice">Practice workspace</a>
+      <a role="menuitem" href="/practice" data-testid="vortex-menu-practice" data-practice-only>Practice workspace</a>
       <a role="menuitem" href="/orders" data-testid="menu-orders">My orders</a>
       <a role="menuitem" href="/wishlist" data-testid="menu-wishlist">Wishlist</a>
       ${isAdmin() ? '<a role="menuitem" href="/admin" data-testid="menu-admin">Admin console</a>' : ''}
+      <button role="menuitem" type="button" data-testid="menu-mode-toggle">Switch mode</button>
       <hr><button role="menuitem" data-testid="logout">Sign out</button>
     </div></div>`;
   const btn = $('#user-menu-btn'), menu = $('#user-menu');
   btn.onclick = e => { e.stopPropagation(); const open = !menu.classList.contains('open'); menu.classList.toggle('open', open); btn.setAttribute('aria-expanded', String(open)); };
   $('[data-testid=logout]', menu).onclick = logout;
+  $('[data-testid=menu-mode-toggle]', menu).onclick = () => $('#mode-toggle').click();
+  drawModeControls();
 }
 function closeMenus() {
   $$('.menu.open').forEach(m => m.classList.remove('open'));
   $$('[aria-expanded="true"][aria-haspopup]').forEach(b => b.setAttribute('aria-expanded', 'false'));
   $('#main-nav').classList.remove('open'); $('#hamburger').setAttribute('aria-expanded', 'false');
+  catMenu.classList.remove('open'); catBtn.setAttribute('aria-expanded', 'false');
 }
 document.addEventListener('click', e => { if (!e.target.closest('.user-menu')) $$('.user-menu .menu.open').forEach(m => m.classList.remove('open')); });
 async function logout() {
@@ -235,6 +264,15 @@ function openPalette() {
 }
 $('#palette-btn').onclick = openPalette;
 document.addEventListener('keydown', e => {
+  // MODE-04: Ctrl+Shift+K opens the Chaos panel in any mode (Ctrl+K stays the search palette)
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    const chaos = $('#chaos');
+    if (isDatabaseMode()) return toast('The Chaos panel is only available in legacy memory mode', 'info');
+    chaos.classList.add('chaos-forced'); chaos.open = !chaos.open;
+    if (chaos.open) $('summary', chaos).focus();
+    return;
+  }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPalette(); }
 });
 

@@ -1,4 +1,5 @@
 import { $, $$, api, esc, money, toast, state, requireAuth, setTitle, setCartCount, navigate, field, showErrors, clearErrors, busy, getMeta, openModal, isDatabaseMode } from '../core.js';
+import { deliveryEstimates, formatWindow, shortDate } from '../product-details.js';
 import { t } from '../locale.js';
 
 const STEPS = [['address', 'Address'], ['delivery', 'Delivery'], ['payment', 'Payment'], ['review', 'Review']];
@@ -202,13 +203,15 @@ function review(body, { meta, cart, d }) {
     </form>`;
   const form = $('#place-form', body), alertBox = $('#place-alert', body), btn = $('[data-testid=place-order]', form);
   const showAlert = html => { alertBox.className = 'alert error'; alertBox.innerHTML = html; alertBox.hidden = false; alertBox.scrollIntoView({ block: 'nearest' }); };
+  // SRS PAY-05: one key per review screen, so a double submit or a network retry cannot create two orders
+  const idempotencyKey = (crypto.randomUUID && crypto.randomUUID()) || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const done = order => { draft.clear(); payment = null; setCartCount(0); navigate(`/checkout/complete/${order.id}`, { replace: true }); };
   form.onsubmit = async e => {
     e.preventDefault(); clearErrors(form); alertBox.hidden = true;
     if (!form.terms.checked) return showErrors(form, { terms: t("You must accept the terms of sale") });
     await busy(btn, async () => {
       try {
-        const r = await api('/checkout', { method: 'POST', body: { address: a, payment: { ...payment, cardNumber: num }, acceptTerms: form.terms.checked } });
+        const r = await api('/checkout', { method: 'POST', headers: { 'Idempotency-Key': idempotencyKey }, body: { address: a, payment: { ...payment, cardNumber: num }, acceptTerms: form.terms.checked } });
         if (r.status === 'requires_action') {
           const order = await threeDS(r.challengeId, cart.total);
           return done(order);
@@ -251,10 +254,33 @@ export async function complete(el, { params, isCurrent }) {
   const o = await api(`/orders/${encodeURIComponent(params[0])}`);
   if (!isCurrent()) return;
   setTitle(t("Order confirmed"));
-  el.innerHTML = `<div class="card" style="max-width:620px;margin:20px auto;text-align:center" data-testid="order-confirmation">
+  // SRS PAY-04: items, delivery address, delivery estimate, payment method and totals
+  const ad = o.address || {};
+  const est = deliveryEstimates(new Date(o.createdAt || Date.now()));
+  const window_ = est[o.shippingMethod] || est.standard;
+  const pay = o.payment || {};
+  const items = o.items || [];
+  el.innerHTML = `<div class="card" style="max-width:860px;margin:20px auto;text-align:center" data-testid="order-confirmation">
     <div class="confetti" aria-hidden="true">🎉</div>
     <h1 data-testid="order-success">${t("Thank you for your order!")}</h1>
     <p>${t("Order")} <strong data-testid="order-id">${esc(o.id)}</strong> ${t("has been placed. Total charged:")} <strong data-testid="order-total">${money(o.total)}</strong></p>
+    <div class="confirm-grid" data-testid="confirmation-details">
+      <section class="card" data-testid="confirmation-items" aria-label="Items"><h2>Items</h2>
+        <ul class="confirm-items">${items.map(i => `<li data-testid="confirmation-item"><span>${esc(i.name)}${i.variant ? ` (${esc(i.variant.size)}/${esc(i.variant.color)})` : ''} × ${i.qty}</span><span>${money(i.lineTotal ?? i.price * i.qty)}</span></li>`).join('')}</ul></section>
+      <section class="card" data-testid="confirmation-address" aria-label="Delivery address"><h2>Delivery address</h2>
+        <p><strong>${esc(ad.fullName)}</strong></p><p>${esc(ad.line1)}${ad.line2 ? `, ${esc(ad.line2)}` : ''}</p><p>${esc(ad.city)}${ad.state ? `, ${esc(ad.state)}` : ''} ${esc(ad.zip)}</p><p>${esc(ad.country)}</p></section>
+      <section class="card" data-testid="confirmation-delivery" aria-label="Delivery estimate"><h2>Delivery</h2>
+        <p data-testid="confirmation-estimate">Arrives by <strong>${shortDate(window_.to)}</strong></p><p class="small muted">${formatWindow(window_)} · ${esc(o.shippingMethod || 'standard')}</p></section>
+      <section class="card" data-testid="confirmation-payment" aria-label="Payment"><h2>Payment</h2>
+        <p>${esc(pay.brand || 'Card')} ending in <strong data-testid="confirmation-last4">${esc(pay.last4 || '')}</strong></p><p class="small muted">Simulated payment - no money moved.</p></section>
+      <section class="card" data-testid="confirmation-totals" aria-label="Totals"><h2>Totals</h2>
+        <table class="confirm-totals" style="width:100%"><tbody>
+          <tr><td>Subtotal</td><td>${money(o.subtotal)}</td></tr>
+          ${o.discount ? `<tr><td>Discount${o.coupon ? ` (${esc(o.coupon)})` : ''}</td><td>−${money(o.discount)}</td></tr>` : ''}
+          <tr><td>Shipping</td><td>${o.shipping ? money(o.shipping) : 'Free'}</td></tr>
+          <tr><td>Tax</td><td>${money(o.tax)}</td></tr>
+          <tr><td><strong>Total</strong></td><td><strong>${money(o.total)}</strong></td></tr></tbody></table></section>
+    </div>
     ${isDatabaseMode()
       ? `<p class="muted small">${t("This store is running on the database-backed API. Order status is managed by the server; live status updates are not available in this mode.")}</p>`
       : `<p class="muted small">${t("A confirmation email is waiting in the")} <a href="/mailbox?to=${encodeURIComponent(state.user ? state.user.email : '')}" data-testid="confirmation-inbox">${t("test inbox")}</a>. ${t("Status updates arrive live while you browse.")}</p>`}

@@ -102,6 +102,23 @@ function seedReviews() {
       r.push({ id: id++, productId: p, username: authors[(p + k) % 4], rating: 2 + ((p + k * 2) % 4), title, body, createdAt: new Date(Date.UTC(2026, 1, p, k)).toISOString() });
     }
   }
+  // SRS PDP-02: products that had no review get two, so every seeded product shows reviews.
+  // The original 60 reviews above keep their ids, authors and ratings.
+  const extraAuthors = ['priya_s', 'marco_t', 'lena_w', 'kofi_a', 'yuki_n'];
+  const extraTexts = { // by rating, so the words match the stars
+    3: [['Decent', 'Does what it says. A little pricier than I hoped.'], ['Not bad', 'Fine overall, though the instructions could be clearer.']],
+    4: [['Solid choice', 'Good quality and it matches the photos closely.'], ['Happy with it', 'Delivery was quick and the item works as expected.']],
+    5: [['Recommended', 'Using it every day now, no complaints so far.'], ['Excellent', 'Exceeded my expectations. Would buy again.']]
+  };
+  for (let p = 4; p <= 40; p += 4) {
+    for (let k = 0; k < 2; k++) {
+      const rating = 3 + ((p / 4 + k) % 3);
+      const [title, body] = extraTexts[rating][(p / 4) % 2];
+      r.push({ id: id++, productId: p, username: extraAuthors[(p / 4 + k) % 5], rating, title, body, createdAt: new Date(Date.UTC(2026, 2, p / 4, 9 + k)).toISOString() });
+    }
+  }
+  // verified-buyer badge and helpful votes, deterministic per review id
+  for (const review of r) { review.verified = review.id % 3 !== 0; review.helpful = (review.id * 7) % 23; }
   return r;
 }
 
@@ -127,6 +144,8 @@ function reset() {
   db.orders = [];        // all orders, newest first
   db.challenges = {};    // 3DS challengeId -> { username, payload }
   db.mailbox = [];       // fake email inbox
+  db.helpfulVotes = {};  // `${reviewId}:${username}` -> true (PDP-02)
+  db.idempotency = {};   // `${username}:${Idempotency-Key}` -> order id (PAY-05)
   db.chaos = { ...DEFAULT_CHAOS };
   db.nextOrder = 100001;
   db.nextProduct = 41;

@@ -200,7 +200,7 @@ const SORTS = ['', 'price_asc', 'price_desc', 'name_asc', 'name_desc', 'rating',
 api.get('/categories', (req, res) => res.json(CATEGORIES.map(c => ({ name: c, count: db.products.filter(p => p.category === c).length }))));
 
 api.get('/products', optionalUser, (req, res) => {
-  const { q = '', category = '', sort = '', minPrice, maxPrice, inStock, minRating } = req.query;
+  const { q = '', category = '', sort = '', minPrice, maxPrice, inStock, minRating, onSale } = req.query;
   const num = (v, d) => (v === undefined || v === '' ? d : Number(v));
   const page = num(req.query.page, 1), limit = num(req.query.limit, 12);
   if (!SORTS.includes(sort)) return fail(res, 400, `Invalid sort. Use one of: ${SORTS.filter(Boolean).join(', ')}`);
@@ -215,7 +215,8 @@ api.get('/products', optionalUser, (req, res) => {
       && (minPrice === undefined || minPrice === '' || p.price >= +minPrice)
       && (maxPrice === undefined || maxPrice === '' || p.price <= +maxPrice)
       && (inStock !== 'true' || p.stock > 0)
-      && (!minRating || p.rating >= +minRating);
+      && (!minRating || p.rating >= +minRating)
+      && (onSale !== 'true' || p.onSale);
   });
   const by = {
     price_asc: (a, b) => a.price - b.price, price_desc: (a, b) => b.price - a.price,
@@ -262,10 +263,24 @@ api.post('/products/:id/reviews', auth, (req, res) => {
   if (body.trim().length < 10 || body.trim().length > 500) f.body = 'Review must be 10-500 characters';
   if (Object.keys(f).length) return fail(res, 422, 'Validation failed', { fields: f });
   if (db.reviews.some(r => r.productId === p.id && r.username === req.user.username)) return fail(res, 409, 'You have already reviewed this product');
-  const review = { id: db.nextReview++, productId: p.id, username: req.user.username, rating, title: title.trim(), body: body.trim(), createdAt: new Date().toISOString() };
+  const bought = db.orders.some(o => o.username === req.user.username && (o.items || []).some(i => i.productId === p.id));
+  const review = { id: db.nextReview++, productId: p.id, username: req.user.username, rating, title: title.trim(), body: body.trim(), createdAt: new Date().toISOString(), verified: bought, helpful: 0 };
   db.reviews.push(review);
   recomputeRatings();
   res.status(201).json(review);
+});
+
+// SRS PDP-02: one helpful vote per user per review; voting on your own review is refused.
+api.post('/products/:id/reviews/:reviewId/helpful', auth, (req, res) => {
+  const p = findProduct(req, res); if (!p) return;
+  const review = db.reviews.find(r => r.productId === p.id && String(r.id) === req.params.reviewId);
+  if (!review) return fail(res, 404, 'Review not found');
+  if (review.username === req.user.username) return fail(res, 403, 'You cannot vote on your own review');
+  const key = `${review.id}:${req.user.username}`;
+  if (db.helpfulVotes[key]) return fail(res, 409, 'You already marked this review as helpful');
+  db.helpfulVotes[key] = true;
+  review.helpful = (review.helpful || 0) + 1;
+  res.json(review);
 });
 
 /* ================================================================== */
@@ -446,21 +461,41 @@ const CARD_OUTCOMES = {
   '4000000000000069': [402, 'Your card has expired', 'expired_card']
 };
 const THREE_DS_CARD = '4000002760003184';
+// SRS PAY-03: extra documented test cards
+const THREE_DS_CARDS = new Set([THREE_DS_CARD, '4000000000003220']);
+const TIMEOUT_CARD = '4000000000000119';
+const TIMEOUT_MS = 10_000;
+// SRS PAY-05: one order per Idempotency-Key per user
+const idemKey = req => { const k = String(req.get('idempotency-key') || '').trim(); return k && k.length <= 100 ? `${req.user.username}:${k}` : null; };
+function replayOrder(req, res) {
+  const key = idemKey(req);
+  const orderId = key && db.idempotency[key];
+  const order = orderId && db.orders.find(o => o.id === orderId);
+  if (!order) return false;
+  res.set('Idempotent-Replayed', 'true').status(200).json(order);
+  return true;
+}
+const rememberOrder = (req, order, key = idemKey(req)) => { if (key) db.idempotency[key] = order.id; };
 
 api.post('/checkout', auth, (req, res) => {
+  if (replayOrder(req, res)) return;
   const view = cartView(req);
   if (!view.items.length) return fail(res, 400, 'Your cart is empty');
   const { fields, card } = validateCheckout(req.body);
   if (Object.keys(fields).length) return fail(res, 422, 'Validation failed', { fields });
   const outcome = CARD_OUTCOMES[card];
   if (outcome) return fail(res, outcome[0], outcome[1], { code: outcome[2] });
-  if (card === THREE_DS_CARD) {
+  if (card === TIMEOUT_CARD) {
+    return void setTimeout(() => { if (!res.headersSent) fail(res, 504, 'The payment network did not respond. You have not been charged.', { code: 'network_timeout' }); }, TIMEOUT_MS);
+  }
+  if (THREE_DS_CARDS.has(card)) {
     const challengeId = crypto.randomUUID();
-    db.challenges[challengeId] = { username: req.user.username, address: req.body.address, card, attempts: 0 };
+    db.challenges[challengeId] = { username: req.user.username, address: req.body.address, card, attempts: 0, idempotencyKey: idemKey(req) };
     return res.status(202).json({ status: 'requires_action', challengeId, hint: 'Use code 123456 in the bank verification frame' });
   }
   const r = placeOrder(req, req.body.address, card);
   if (r.error) return fail(res, ...r.error);
+  rememberOrder(req, r.order);
   res.status(201).json(r.order);
 });
 api.post('/checkout/3ds', auth, (req, res) => {
@@ -476,6 +511,7 @@ api.post('/checkout/3ds', auth, (req, res) => {
   delete db.challenges[challengeId];
   const r = placeOrder(req, ch.address, ch.card);
   if (r.error) return fail(res, ...r.error);
+  rememberOrder(req, r.order, ch.idempotencyKey);
   res.status(201).json(r.order);
 });
 
@@ -483,11 +519,20 @@ api.post('/checkout/3ds', auth, (req, res) => {
 /* Orders                                                              */
 /* ================================================================== */
 const FLOW = ['Placed', 'Processing', 'Shipped', 'Delivered'];
+// SRS MSG-01: customer emails for order events (the "placed" email is sent by placeOrder)
+const STATUS_MAIL = {
+  Processing: ['is being packed', 'We are packing your items now.'],
+  Shipped: ['has shipped', 'Your parcel is on its way with Vortex Logistics.'],
+  Delivered: ['was delivered', 'Your parcel was delivered. Enjoy! Returns are free within 30 days.'],
+  Cancelled: ['was cancelled', 'Your order was cancelled. Any payment will be refunded to the original payment method.']
+};
 function setStatus(order, status) {
   order.status = status;
   order.updatedAt = new Date().toISOString();
   order.history.push({ status, at: order.updatedAt });
   emit(order.username, { type: 'order-status', orderId: order.id, status });
+  const user = db.users[order.username], mail = STATUS_MAIL[status];
+  if (user && user.email && mail) sendMail(user.email, `Order ${order.id} ${mail[0]}`, `${mail[1]} Order total: $${order.total.toFixed(2)}.`, null, order.id);
 }
 // Background job: move orders along Placed -> Processing -> Shipped -> Delivered
 setInterval(() => {
@@ -612,6 +657,7 @@ api.get('/test/mailbox', (req, res) => {
   res.json(to ? db.mailbox.filter(m => m.to === to) : db.mailbox.slice(0, 50));
 });
 api.delete('/test/mailbox', (req, res) => { db.mailbox = []; res.json({ ok: true }); });
+require('./srs-test-routes')(api, { db, auth, fail, FLOW, setStatus, placeOrder, cartView, lineId, COUPONS });
 
 api.use((req, res) => fail(res, 404, `No route for ${req.method} /api${req.path}`));
 // JSON error handler (bad JSON body, payload too large, etc.)
