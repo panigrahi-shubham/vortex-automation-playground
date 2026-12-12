@@ -43,18 +43,31 @@ module.exports = function registerSrsTestRoutes(api, { db, auth, fail, FLOW, set
     if (code && !COUPONS[code]) return fail(res, 404, 'Invalid coupon code');
     for (const spec of orders) if (spec.status && !FLOW.includes(spec.status)) return fail(res, 422, `Status must be one of: ${FLOW.join(', ')}`);
 
+    const keepSaved = (db.carts[user] && db.carts[user].saved) || [];
     const created = [];
     for (const spec of orders) {
       const items = toLines(spec.items || [{ productId: 1, qty: 1 }], 'Order');
       if (items.error) return fail(res, ...items.error);
-      db.carts[user] = { items: items.lines, coupon: null, shipping: 'standard' };
+      db.carts[user] = { items: items.lines, coupon: null, shipping: 'standard', saved: keepSaved };
       const r = placeOrder(req, { fullName: req.user.name || user, ...TEST_ADDRESS }, '4242424242424242');
       if (r.error) return fail(res, ...r.error);
       for (let i = 1; i <= FLOW.indexOf(spec.status || 'Placed'); i++) setStatus(r.order, FLOW[i]);
       created.push(r.order);
     }
-    db.carts[user] = { items: cartLines.lines, coupon: code, shipping: 'standard' };
+    db.carts[user] = { items: cartLines.lines, coupon: code, shipping: 'standard', saved: keepSaved };
     res.status(201).json({ cart: cartView(req), orders: created });
+  });
+
+  // SRS CART-02: pretend one of your cart lines was added at another price, so the cart shows a price-change notice.
+  // Only your cart changes; the catalog price stays the same for everyone else.
+  api.post('/test/cart/:lineId/reprice', auth, (req, res) => {
+    const cart = db.carts[req.user.username];
+    const line = cart && cart.items.find(i => i.lineId === req.params.lineId);
+    if (!line) return fail(res, 404, 'Item not in cart');
+    const oldPrice = Number((req.body || {}).oldPrice);
+    if (!Number.isFinite(oldPrice) || oldPrice <= 0) return fail(res, 422, 'oldPrice must be a positive number');
+    line.priceAtAdd = Math.round(oldPrice * 100) / 100;
+    res.json(cartView(req));
   });
 
   // Clear the caller's cart, wishlist, orders, inbox messages, review votes and idempotency keys.
@@ -67,8 +80,9 @@ module.exports = function registerSrsTestRoutes(api, { db, auth, fail, FLOW, set
       for (const i of o.items) { const p = db.products.find(x => x.id === i.productId); if (p) p.stock += i.qty; }
     }
     db.orders = db.orders.filter(o => o.username !== user);
-    db.carts[user] = { items: [], coupon: null, shipping: 'standard' };
+    db.carts[user] = { items: [], coupon: null, shipping: 'standard', saved: [] };
     db.wishlists[user] = [];
+    db.couponUses = Object.fromEntries(Object.entries(db.couponUses || {}).filter(([k]) => !k.startsWith(`${user}:`)));
     db.mailbox = db.mailbox.filter(m => m.to !== email);
     db.helpfulVotes = Object.fromEntries(Object.entries(db.helpfulVotes).filter(([k]) => !k.endsWith(`:${user}`)));
     db.idempotency = Object.fromEntries(Object.entries(db.idempotency).filter(([k]) => !k.startsWith(`${user}:`)));

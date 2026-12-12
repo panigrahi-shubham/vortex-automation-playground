@@ -199,17 +199,12 @@ api.delete('/me/avatar', auth, (req, res) => { req.user.avatar = null; res.json(
 const SORTS = ['', 'price_asc', 'price_desc', 'name_asc', 'name_desc', 'rating', 'newest'];
 api.get('/categories', (req, res) => res.json(CATEGORIES.map(c => ({ name: c, count: db.products.filter(p => p.category === c).length }))));
 
-api.get('/products', optionalUser, (req, res) => {
-  const { q = '', category = '', sort = '', minPrice, maxPrice, inStock, minRating, onSale, brand = '' } = req.query;
-  const num = (v, d) => (v === undefined || v === '' ? d : Number(v));
-  const page = num(req.query.page, 1), limit = num(req.query.limit, 12);
-  if (!SORTS.includes(sort)) return fail(res, 400, `Invalid sort. Use one of: ${SORTS.filter(Boolean).join(', ')}`);
-  if (!Number.isInteger(page) || page < 1) return fail(res, 400, 'page must be a positive integer');
-  if (!Number.isInteger(limit) || limit < 1 || limit > 50) return fail(res, 400, 'limit must be between 1 and 50');
+/** Catalog filters; each key is one facet, and a facet's counts ignore its own selection (SRS CAT-02). */
+function catalogFilter(req) {
+  const { q = '', category = '', minPrice, maxPrice, inStock, minRating, onSale, brand = '' } = req.query;
   const cats = String(category).split(',').filter(Boolean);
   const brands = String(brand).split(',').filter(Boolean);
   const term = String(q).trim();
-  // each test is one facet; a facet's counts ignore its own selection (SRS CAT-02)
   const tests = {
     q: p => (bug(req) ? p.name.includes(term) : p.name.toLowerCase().includes(term.toLowerCase())), // BUG-04
     category: p => !cats.length || cats.includes(p.category),
@@ -219,7 +214,17 @@ api.get('/products', optionalUser, (req, res) => {
     rating: p => !minRating || p.rating >= +minRating,
     onSale: p => onSale !== 'true' || p.onSale
   };
-  const passes = (p, skip) => Object.entries(tests).every(([k, fn]) => k === skip || fn(p));
+  return (p, skip) => Object.entries(tests).every(([k, fn]) => k === skip || fn(p));
+}
+
+api.get('/products', optionalUser, (req, res) => {
+  const { sort = '' } = req.query;
+  const num = (v, d) => (v === undefined || v === '' ? d : Number(v));
+  const page = num(req.query.page, 1), limit = num(req.query.limit, 12);
+  if (!SORTS.includes(sort)) return fail(res, 400, `Invalid sort. Use one of: ${SORTS.filter(Boolean).join(', ')}`);
+  if (!Number.isInteger(page) || page < 1) return fail(res, 400, 'page must be a positive integer');
+  if (!Number.isInteger(limit) || limit < 1 || limit > 50) return fail(res, 400, 'limit must be between 1 and 50');
+  const passes = catalogFilter(req);
   let list = db.products.filter(p => passes(p));
   const by = {
     price_asc: (a, b) => a.price - b.price, price_desc: (a, b) => b.price - a.price,
@@ -231,23 +236,26 @@ api.get('/products', optionalUser, (req, res) => {
   const pages = Math.max(1, Math.ceil(list.length / limit));
   let start = (page - 1) * limit;
   if (bug(req) && page > 1) start -= 1; // BUG-07: page 2+ repeats the last item of the previous page
-  const tally = (skip, key) => { // facet counts, only built when asked for
+  res.set('X-Total-Count', String(list.length));
+  res.json({ total: list.length, page, pages, limit, items: list.slice(start, start + limit) });
+});
+
+// SRS CAT-02: facet counts for the same query string as GET /products (registered before /products/:id)
+api.get('/products/facets', optionalUser, (req, res) => {
+  const passes = catalogFilter(req);
+  const tally = (skip, key) => {
     const counts = {};
     for (const p of db.products) if (passes(p, skip)) { const v = key(p); if (v != null) counts[v] = (counts[v] || 0) + 1; }
     return counts;
   };
-  const facets = () => ({
-    category: CATEGORIES.map(c => ({ value: c, count: tally('category', p => p.category)[c] || 0 })),
+  const cats = tally('category', p => p.category);
+  res.json({
+    total: db.products.filter(p => passes(p)).length,
+    category: CATEGORIES.map(c => ({ value: c, count: cats[c] || 0 })),
     brand: Object.entries(tally('brand', p => p.brand)).map(([value, count]) => ({ value, count })).sort((a, b) => a.value.localeCompare(b.value)),
     onSale: db.products.filter(p => passes(p, 'onSale') && p.onSale).length,
     inStock: db.products.filter(p => passes(p, 'inStock') && p.stock > 0).length
   });
-  res.set('X-Total-Count', String(list.length));
-  const include = String(req.query.include || '').split(',');
-  const body = { total: list.length, page, pages, limit, items: list.slice(start, start + limit) };
-  if (include.includes('facets')) body.facets = facets();
-  if (include.includes('didYouMean') && !list.length && term) { const hint = didYouMean(term); if (hint) body.didYouMean = hint; }
-  res.json(body);
 });
 
 /* ---------- SRS CAT-03: search suggestions and "did you mean" ---------- */
@@ -384,22 +392,37 @@ api.delete('/wishlist/:productId', auth, (req, res) => {
 /* ================================================================== */
 /* Cart                                                                */
 /* ================================================================== */
-const cartOf = u => (db.carts[u] = db.carts[u] || { items: [], coupon: null, shipping: 'standard' });
+const cartOf = u => {
+  const c = (db.carts[u] = db.carts[u] || { items: [], coupon: null, shipping: 'standard' });
+  if (!c.saved) c.saved = []; // SRS CART-01: survives clearing the cart and placing an order
+  return c;
+};
+const emptyCart = u => ({ items: [], coupon: null, shipping: 'standard', saved: (db.carts[u] && db.carts[u].saved) || [] });
 const lineId = (productId, variant) => [productId, variant && variant.size, variant && variant.color].filter(Boolean).join('-');
 
 function cartView(req) {
   const cart = cartOf(req.user.username);
+  const priceChanges = [];
   const items = cart.items.map(i => {
     const p = db.products.find(x => x.id === i.productId) || {};
+    if (i.priceAtAdd === undefined) i.priceAtAdd = p.price;
+    // SRS CART-02: the price moved since the item was added and the shopper has not confirmed it yet
+    if (p.price !== i.priceAtAdd) priceChanges.push({ lineId: i.lineId, productId: i.productId, name: p.name, oldPrice: i.priceAtAdd, newPrice: p.price });
     return { lineId: i.lineId, productId: i.productId, name: p.name, category: p.category, price: p.price, qty: i.qty, variant: i.variant || null, stock: p.stock, lineTotal: r2(p.price * i.qty) };
   });
   const subtotal = r2(items.reduce((s, i) => s + i.lineTotal, 0));
   let discount = 0, couponError = null, freeShip = false;
   const c = cart.coupon && COUPONS[cart.coupon];
   if (c) {
-    if (c.type === 'percent') discount = r2(subtotal * (bug(req) && cart.coupon === 'SAVE10' ? 1 : c.value) / 100); // BUG-05
-    if (c.type === 'flat') { if (subtotal >= c.min) discount = Math.min(c.value, subtotal); else couponError = `Add $${r2(c.min - subtotal).toFixed(2)} more to use ${cart.coupon}`; }
-    if (c.type === 'shipping') freeShip = true;
+    // SRS CART-04: a category coupon only discounts lines from that category
+    const base = c.category ? r2(items.filter(i => i.category === c.category).reduce((s, i) => s + i.lineTotal, 0)) : subtotal;
+    if (c.category && !base) couponError = `${cart.coupon} only applies to ${c.category} items`;
+    else if (c.min && subtotal < c.min) couponError = `Add $${r2(c.min - subtotal).toFixed(2)} more to use ${cart.coupon}`;
+    else {
+      if (c.type === 'percent') discount = r2(base * (bug(req) && cart.coupon === 'SAVE10' ? 1 : c.value) / 100); // BUG-05
+      if (c.type === 'flat') discount = Math.min(c.value, base);
+      if (c.type === 'shipping') freeShip = true;
+    }
   }
   const method = SHIPPING[cart.shipping];
   const afterDiscount = r2(subtotal - discount);
@@ -408,7 +431,12 @@ function cartView(req) {
   return {
     items, count: items.reduce((s, i) => s + i.qty, 0),
     subtotal, discount, coupon: cart.coupon, couponLabel: c ? c.label : null, couponError,
-    shippingMethod: cart.shipping, shipping, tax, total: r2(afterDiscount + shipping + tax)
+    shippingMethod: cart.shipping, shipping, tax, total: r2(afterDiscount + shipping + tax),
+    priceChanges,
+    saved: cart.saved.map(i => {
+      const p = db.products.find(x => x.id === i.productId) || {};
+      return { lineId: i.lineId, productId: i.productId, name: p.name, category: p.category, price: p.price, qty: i.qty, variant: i.variant || null, stock: p.stock, savedAt: i.savedAt };
+    })
   };
 }
 
@@ -432,8 +460,43 @@ api.post('/cart', auth, (req, res) => {
   const newQty = (line ? line.qty : 0) + qty;
   if (newQty > p.stock) return fail(res, 409, `Only ${p.stock} left in stock`);
   if (newQty > 10) return fail(res, 422, 'Maximum 10 per item');
-  if (line) line.qty = newQty; else cart.items.push({ lineId: id, productId: p.id, qty, variant });
+  if (line) line.qty = newQty; else cart.items.push({ lineId: id, productId: p.id, qty, variant, priceAtAdd: p.price });
   res.status(201).json(cartView(req));
+});
+/* ---------- SRS CART-01: save for later ---------- */
+api.post('/cart/:lineId/save-for-later', auth, (req, res) => {
+  const cart = cartOf(req.user.username);
+  const line = cart.items.find(i => i.lineId === req.params.lineId);
+  if (!line) return fail(res, 404, 'Item not in cart');
+  cart.items = cart.items.filter(i => i !== line);
+  cart.saved = cart.saved.filter(i => i.lineId !== line.lineId);
+  cart.saved.unshift({ lineId: line.lineId, productId: line.productId, qty: line.qty, variant: line.variant || null, savedAt: new Date().toISOString() });
+  res.json(cartView(req));
+});
+api.post('/cart/saved/:lineId/move-to-cart', auth, (req, res) => {
+  const cart = cartOf(req.user.username);
+  const saved = cart.saved.find(i => i.lineId === req.params.lineId);
+  if (!saved) return fail(res, 404, 'Item not in saved for later');
+  const p = db.products.find(x => x.id === saved.productId);
+  if (!p || p.stock < 1) return fail(res, 409, 'This item is out of stock', { code: 'out_of_stock' });
+  const line = cart.items.find(i => i.lineId === saved.lineId);
+  const qty = Math.min((line ? line.qty : 0) + saved.qty, 10, p.stock);
+  if (line) line.qty = qty; else cart.items.push({ lineId: saved.lineId, productId: saved.productId, qty, variant: saved.variant, priceAtAdd: p.price });
+  cart.saved = cart.saved.filter(i => i !== saved);
+  res.json(cartView(req));
+});
+api.delete('/cart/saved/:lineId', auth, (req, res) => {
+  const cart = cartOf(req.user.username);
+  const before = cart.saved.length;
+  cart.saved = cart.saved.filter(i => i.lineId !== req.params.lineId);
+  if (cart.saved.length === before) return fail(res, 404, 'Item not in saved for later');
+  res.json(cartView(req));
+});
+/* ---------- SRS CART-02: confirm changed prices ---------- */
+api.post('/cart/price-changes/ack', auth, (req, res) => {
+  const cart = cartOf(req.user.username);
+  for (const i of cart.items) { const p = db.products.find(x => x.id === i.productId); if (p) i.priceAtAdd = p.price; }
+  res.json(cartView(req));
 });
 // NOTE: must be registered before DELETE /cart/:lineId or 'coupon' is treated as a line id
 api.delete('/cart/coupon', auth, (req, res) => { cartOf(req.user.username).coupon = null; res.json(cartView(req)); });
@@ -457,7 +520,7 @@ api.delete('/cart/:lineId', auth, (req, res) => {
   if (cart.items.length === before) return fail(res, 404, 'Item not in cart');
   res.json(cartView(req));
 });
-api.delete('/cart', auth, (req, res) => { db.carts[req.user.username] = { items: [], coupon: null, shipping: 'standard' }; res.json(cartView(req)); });
+api.delete('/cart', auth, (req, res) => { db.carts[req.user.username] = emptyCart(req.user.username); res.json(cartView(req)); });
 api.post('/cart/coupon', auth, (req, res) => {
   const code = String((req.body || {}).code || '').trim().toUpperCase();
   if (!code) return fail(res, 422, 'Enter a coupon code');
@@ -466,6 +529,8 @@ api.post('/cart/coupon', auth, (req, res) => {
   if (c.expired) return fail(res, 422, 'This coupon has expired');
   const view = cartView(req);
   if (c.min && view.subtotal < c.min) return fail(res, 422, `Minimum order of $${c.min} required for ${code}`);
+  if (c.oncePerUser && db.couponUses[`${req.user.username}:${code}`]) return fail(res, 422, `You have already used ${code}`, { code: 'coupon_used' });
+  if (c.category && !view.items.some(i => i.category === c.category)) return fail(res, 422, `${code} only applies to ${c.category} items`, { code: 'coupon_category' });
   cartOf(req.user.username).coupon = code;
   res.json(cartView(req));
 });
@@ -528,7 +593,8 @@ function placeOrder(req, address, card) {
     status: 'Placed', history: [{ status: 'Placed', at: now }], createdAt: now, updatedAt: now
   };
   db.orders.unshift(order);
-  db.carts[req.user.username] = { items: [], coupon: null, shipping: 'standard' };
+  if (view.coupon && COUPONS[view.coupon] && COUPONS[view.coupon].oncePerUser) db.couponUses[`${req.user.username}:${view.coupon}`] = order.id;
+  db.carts[req.user.username] = emptyCart(req.user.username);
   sendMail(req.user.email, `Order ${order.id} confirmed`, `Thanks for your order! Total charged: $${total.toFixed(2)}.`);
   return { order };
 }
@@ -558,6 +624,7 @@ api.post('/checkout', auth, (req, res) => {
   if (replayOrder(req, res)) return;
   const view = cartView(req);
   if (!view.items.length) return fail(res, 400, 'Your cart is empty');
+  if (view.priceChanges.length) return fail(res, 409, 'Some prices in your cart have changed. Review your cart before paying.', { code: 'price_changed', priceChanges: view.priceChanges });
   const { fields, card } = validateCheckout(req.body);
   if (Object.keys(fields).length) return fail(res, 422, 'Validation failed', { fields });
   const outcome = CARD_OUTCOMES[card];

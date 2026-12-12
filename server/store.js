@@ -130,7 +130,11 @@ const COUPONS = {
   SAVE10: { type: 'percent', value: 10, label: '10% off' },
   FLAT50: { type: 'flat', value: 50, min: 200, label: '$50 off orders over $200' },
   FREESHIP: { type: 'shipping', value: 0, label: 'Free shipping' },
-  EXPIRED20: { type: 'percent', value: 20, expired: true, label: '20% off (expired)' }
+  EXPIRED20: { type: 'percent', value: 20, expired: true, label: '20% off (expired)' },
+  // SRS CART-04
+  MIN50: { type: 'percent', value: 10, min: 50, label: '10% off orders over $50' },
+  ONCE5: { type: 'flat', value: 5, oncePerUser: true, label: '$5 off, once per account' },
+  BOOKS15: { type: 'percent', value: 15, category: 'Books', label: '15% off Books' }
 };
 
 const DEFAULT_CHAOS = { latencyMs: 0, errorRate: 0, bugMode: false, sessionTtlSec: 3600, orderProgressSec: 15 };
@@ -150,6 +154,7 @@ function reset() {
   db.mailbox = [];       // fake email inbox
   db.helpfulVotes = {};  // `${reviewId}:${username}` -> true (PDP-02)
   db.idempotency = {};   // `${username}:${Idempotency-Key}` -> order id (PAY-05)
+  db.couponUses = {};    // `${username}:${code}` -> order id (CART-04 single-use coupons)
   db.chaos = { ...DEFAULT_CHAOS };
   db.nextOrder = 100001;
   db.nextProduct = db.products.length + 1;

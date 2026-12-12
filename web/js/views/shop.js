@@ -154,14 +154,16 @@ export async function list(el, { query, isCurrent }) {
     grid.setAttribute('aria-busy', 'true');
     grid.innerHTML = Array.from({ length: 6 }, () => '<div class="skeleton" data-testid="skeleton"></div>').join('');
     try {
-      const sp = new URLSearchParams(Object.entries({ ...params, limit: params.limit || 12, page: params.page || 1, include: 'facets,didYouMean' }).filter(([, v]) => v !== '' && v != null));
+      const sp = new URLSearchParams(Object.entries({ ...params, limit: params.limit || 12, page: params.page || 1 }).filter(([, v]) => v !== '' && v != null));
       const d = await api(`/products?${sp}`);
       if (!isCurrent()) return;
       items = d.items;
       count.textContent = t(d.total === 1 ? '{count} product' : '{count} products', { count: d.total });
       grid.innerHTML = d.items.length ? d.items.map(productCard).join('')
-        : `<div class="empty" style="grid-column:1/-1" data-testid="empty-results"><div class="big">🔍</div><p><strong>${t("No products found")}</strong></p>${d.didYouMean ? `<p data-testid="did-you-mean">${t("Did you mean")} <a href="/shop?q=${encodeURIComponent(d.didYouMean)}" data-testid="did-you-mean-link" data-q="${esc(d.didYouMean)}">${esc(d.didYouMean)}</a>?</p>` : ''}<p>${t("Try a different search or clear your filters.")}</p></div>`;
-      drawFacets(d.facets);
+        : `<div class="empty" style="grid-column:1/-1" data-testid="empty-results"><div class="big">🔍</div><p><strong>${t("No products found")}</strong></p><p data-testid="did-you-mean" hidden></p><p>${t("Try a different search or clear your filters.")}</p></div>`;
+      const filterQuery = new URLSearchParams([...sp].filter(([k]) => !['page', 'limit', 'sort'].includes(k)));
+      api(`/products/facets?${filterQuery}`, { quiet: true }).then(f => { if (isCurrent()) drawFacets(f); }).catch(() => {});
+      if (!d.items.length && params.q) showDidYouMean(params.q);
       grid.setAttribute('aria-busy', 'false');
       drawPager(d);
     } catch (err) {
@@ -171,6 +173,15 @@ export async function list(el, { query, isCurrent }) {
       grid.setAttribute('aria-busy', 'false');
       errorState(grid, err, load);
     }
+  };
+  // SRS CAT-03: "Did you mean" under an empty result
+  const showDidYouMean = async term => {
+    let s;
+    try { s = await api(`/search/suggest?q=${encodeURIComponent(term)}`, { quiet: true }); } catch { return; }
+    const box = $('[data-testid=did-you-mean]', grid);
+    if (!box || !s.didYouMean || params.q !== term) return;
+    box.innerHTML = `${t("Did you mean")} <a href="/shop?q=${encodeURIComponent(s.didYouMean)}" data-testid="did-you-mean-link" data-q="${esc(s.didYouMean)}">${esc(s.didYouMean)}</a>?`;
+    box.hidden = false;
   };
   // SRS CAT-02: facet counts reflect every other active filter
   const drawFacets = f => {
