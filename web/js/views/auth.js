@@ -55,6 +55,9 @@ export async function login(el, { query }) {
         <button class="btn block" type="submit" data-testid="login-btn">Sign in</button>
       </form>
       <p class="small" style="margin:16px 0 0;text-align:center">New here? <a href="/register?returnTo=${encodeURIComponent(safeReturn(query))}" data-testid="register-link">Create an account</a></p>
+      ${isDatabaseMode() ? '' : `<div class="guest-divider small muted" style="text-align:center;margin:14px 0 8px">or</div>
+      <button class="btn secondary block" type="button" id="guest-btn" data-testid="continue-as-guest">Continue as guest</button>
+      <p class="small muted" style="text-align:center;margin:8px 0 0">Check out without an account. You can create one after your order.</p>`}
     </div>
     ${isDatabaseMode() ? '' : `<details class="card small" style="margin-top:16px" data-testid="test-accounts">
       <summary style="cursor:pointer;font-weight:600">Test accounts (password <code>secret123</code>)</summary>
@@ -66,6 +69,16 @@ export async function login(el, { query }) {
   const form = $('#login-form', el);
   passwordToggle(form);
   $$('[data-fill]', el).forEach(b => (b.onclick = () => { form.username.value = b.dataset.fill; form.password.value = 'secret123'; form.password.focus(); }));
+  // SRS ACC-01: a guest session gets its own cart and checkout
+  const guestBtn = $('#guest-btn', el);
+  if (guestBtn) guestBtn.onclick = () => busy(guestBtn, async () => {
+    try {
+      const r = await api('/guest', { method: 'POST' });
+      setAuth(r.token, r.user);
+      toast('You are shopping as a guest.');
+      navigate(safeReturn(query), { replace: true });
+    } catch (err) { formAlert(form, err.message); }
+  }, 'Starting…');
   form.onsubmit = async e => {
     e.preventDefault();
     clearErrors(form);

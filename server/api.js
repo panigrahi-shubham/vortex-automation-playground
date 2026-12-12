@@ -8,6 +8,7 @@ api.use(guard);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const r2 = n => Math.round(n * 100) / 100;
 const fail = (res, status, error, extra = {}) => res.status(status).json({ error, ...extra });
+let accountRoutes; // SRS ACC-01/02, registered near the end of this file
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const strongPassword = p => typeof p === 'string' && p.length >= 8 && /[a-z]/.test(p) && /[A-Z]/.test(p) && /\d/.test(p);
 const code6 = () => String(crypto.randomInt(100000, 1000000));
@@ -32,7 +33,7 @@ api.use(async (req, res, next) => {
 const { tokenOf, issueSession, auth, admin } = require('../src/auth/sessions');
 // Seeded bugs are on when: global bug mode, problem_user, or the x-shoplab-bugs: 1 header.
 const bug = req => !productionLocked() && (db.chaos.bugMode || !!(req.user && req.user.bug) || req.get('x-shoplab-bugs') === '1');
-const publicUser = u => ({ username: u.username, email: u.email, name: u.name, phone: u.phone, role: u.role, avatar: u.avatar, createdAt: u.createdAt });
+const publicUser = u => ({ username: u.username, email: u.email, name: u.name, phone: u.phone, role: u.role, avatar: u.avatar, createdAt: u.createdAt, ...(u.guest ? { guest: true } : {}) });
 
 // `ref` ties a mail to the request that caused it (e.g. the mfaToken) so parallel tests can find *their* code
 function sendMail(to, subject, body, code, ref) {
@@ -544,6 +545,14 @@ api.put('/cart/shipping', auth, (req, res) => {
 /* ================================================================== */
 /* Checkout + payments (test cards, 3-D Secure)                        */
 /* ================================================================== */
+/** What the order keeps about the payment: never the full card number (SRS PAY-02). */
+function paymentRecord(card, pay) {
+  const method = (pay && pay.method) || 'card';
+  if (method === 'wallet') return { method, brand: 'Vortex Pay', account: String(pay.walletEmail).toLowerCase() };
+  if (method === 'upi') return { method, brand: 'UPI', upiId: String(pay.upiId).toLowerCase() };
+  if (method === 'cod') return { method, brand: 'Cash on delivery', dueOnDelivery: true };
+  return { method: 'card', brand: card.startsWith('4') ? 'Visa' : card.startsWith('5') ? 'Mastercard' : 'Card', last4: card.slice(-4) };
+}
 function luhn(num) {
   let sum = 0, dbl = false;
   for (let i = num.length - 1; i >= 0; i--) {
@@ -553,9 +562,13 @@ function luhn(num) {
   }
   return sum % 10 === 0;
 }
-function validateCheckout(body) {
+const PAYMENT_METHODS = ['card', 'wallet', 'upi', 'cod'];
+const COD_LIMIT = 500;
+function validateCheckout(body, user) {
   const { address = {}, payment = {} } = body || {};
   const f = {};
+  const method = payment.method || 'card';
+  if (user && user.guest && !EMAIL_RE.test(address.email || '')) f.email = 'Enter an email for your order confirmation';
   const country = COUNTRIES[address.country];
   if (!address.fullName || address.fullName.trim().length < 2) f.fullName = 'Full name is required';
   if (!address.line1 || !address.line1.trim()) f.line1 = 'Address is required';
@@ -564,6 +577,14 @@ function validateCheckout(body) {
   else if (!country.states.includes(address.state)) f.state = 'Select a state';
   if (country && !country.zip.test(address.zip || '')) f.zip = `Postal code must be ${country.zipHint}`;
   if (!/^\d{10}$/.test(address.phone || '')) f.phone = 'Phone must be 10 digits';
+  if (!PAYMENT_METHODS.includes(method)) { f.method = 'Choose a payment method'; return { fields: f, card: null, method }; }
+  if (method === 'wallet') { if (!EMAIL_RE.test(payment.walletEmail || '')) f.walletEmail = 'Enter the email of your Vortex Pay wallet'; return { fields: f, card: null, method }; }
+  if (method === 'upi') {
+    if (!/^[a-z0-9._-]{2,}@[a-z]{2,}$/i.test(payment.upiId || '')) f.upiId = 'Enter a UPI ID like name@bank';
+    else if (address.country !== 'IN') f.upiId = 'UPI is only available for delivery addresses in India';
+    return { fields: f, card: null, method };
+  }
+  if (method === 'cod') return { fields: f, card: null, method };
   const card = String(payment.cardNumber || '').replace(/\s+/g, '');
   if (!/^\d{13,19}$/.test(card) || !luhn(card)) f.cardNumber = 'Enter a valid card number';
   const m = /^(\d{2})\s*\/\s*(\d{2})$/.exec(payment.expiry || '');
@@ -574,9 +595,9 @@ function validateCheckout(body) {
   }
   if (!/^\d{3,4}$/.test(payment.cvv || '')) f.cvv = 'CVV must be 3 or 4 digits';
   if (!payment.cardName || !payment.cardName.trim()) f.cardName = 'Name on card is required';
-  return { fields: f, card };
+  return { fields: f, card, method };
 }
-function placeOrder(req, address, card) {
+function placeOrder(req, address, card, pay = { method: 'card' }) {
   const view = cartView(req);
   for (const i of view.items) {
     const p = db.products.find(x => x.id === i.productId);
@@ -589,9 +610,11 @@ function placeOrder(req, address, card) {
     id: `ORD-${db.nextOrder++}`, username: req.user.username,
     items: view.items, subtotal: view.subtotal, discount: view.discount, coupon: view.coupon,
     shippingMethod: view.shippingMethod, shipping: view.shipping, tax: view.tax, total,
-    address: { ...address }, payment: { brand: card.startsWith('4') ? 'Visa' : card.startsWith('5') ? 'Mastercard' : 'Card', last4: card.slice(-4) },
+    address: { ...address }, payment: paymentRecord(card, pay),
     status: 'Placed', history: [{ status: 'Placed', at: now }], createdAt: now, updatedAt: now
   };
+  if (req.user.guest && address.email) { req.user.email = String(address.email).toLowerCase(); order.guest = true; }
+  if (card && pay.saveCard === true && !req.user.guest) accountRoutes.saveCard(req.user, card, pay.expiry, pay.cardName || '');
   db.orders.unshift(order);
   if (view.coupon && COUPONS[view.coupon] && COUPONS[view.coupon].oncePerUser) db.couponUses[`${req.user.username}:${view.coupon}`] = order.id;
   db.carts[req.user.username] = emptyCart(req.user.username);
@@ -625,8 +648,12 @@ api.post('/checkout', auth, (req, res) => {
   const view = cartView(req);
   if (!view.items.length) return fail(res, 400, 'Your cart is empty');
   if (view.priceChanges.length) return fail(res, 409, 'Some prices in your cart have changed. Review your cart before paying.', { code: 'price_changed', priceChanges: view.priceChanges });
-  const { fields, card } = validateCheckout(req.body);
+  const { fields, card, method } = validateCheckout(req.body, req.user);
+  if (method === 'cod' && view.total > COD_LIMIT) fields.method = `Cash on delivery is only available for orders up to $${COD_LIMIT}`;
   if (Object.keys(fields).length) return fail(res, 422, 'Validation failed', { fields });
+  const pay = req.body.payment || {};
+  if (method === 'wallet' && String(pay.walletEmail).toLowerCase() === 'declined@vortexpay.test') return fail(res, 402, 'Your wallet declined the payment', { code: 'wallet_declined' });
+  if (method === 'upi' && String(pay.upiId).toLowerCase().startsWith('fail@')) return fail(res, 402, 'The UPI request was declined in your bank app', { code: 'upi_declined' });
   const outcome = CARD_OUTCOMES[card];
   if (outcome) return fail(res, outcome[0], outcome[1], { code: outcome[2] });
   if (card === TIMEOUT_CARD) {
@@ -634,10 +661,10 @@ api.post('/checkout', auth, (req, res) => {
   }
   if (THREE_DS_CARDS.has(card)) {
     const challengeId = crypto.randomUUID();
-    db.challenges[challengeId] = { username: req.user.username, address: req.body.address, card, attempts: 0, idempotencyKey: idemKey(req) };
+    db.challenges[challengeId] = { username: req.user.username, address: req.body.address, card, pay: { ...pay, method }, attempts: 0, idempotencyKey: idemKey(req) };
     return res.status(202).json({ status: 'requires_action', challengeId, hint: 'Use code 123456 in the bank verification frame' });
   }
-  const r = placeOrder(req, req.body.address, card);
+  const r = placeOrder(req, req.body.address, card, { ...pay, method });
   if (r.error) return fail(res, ...r.error);
   rememberOrder(req, r.order);
   res.status(201).json(r.order);
@@ -653,7 +680,7 @@ api.post('/checkout/3ds', auth, (req, res) => {
     return fail(res, 422, 'Incorrect verification code', { attemptsLeft: 3 - ch.attempts });
   }
   delete db.challenges[challengeId];
-  const r = placeOrder(req, ch.address, ch.card);
+  const r = placeOrder(req, ch.address, ch.card, ch.pay);
   if (r.error) return fail(res, ...r.error);
   rememberOrder(req, r.order, ch.idempotencyKey);
   res.status(201).json(r.order);
@@ -802,6 +829,7 @@ api.get('/test/mailbox', (req, res) => {
 });
 api.delete('/test/mailbox', (req, res) => { db.mailbox = []; res.json({ ok: true }); });
 require('./srs-test-routes')(api, { db, auth, fail, FLOW, setStatus, placeOrder, cartView, lineId, COUPONS });
+accountRoutes = require('./srs-account-routes')(api, { db, auth, fail, issueSession, publicUser, sendMail, COUNTRIES, EMAIL_RE, strongPassword, luhn });
 
 api.use((req, res) => fail(res, 404, `No route for ${req.method} /api${req.path}`));
 // JSON error handler (bad JSON body, payload too large, etc.)

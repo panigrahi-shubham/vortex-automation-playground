@@ -39,3 +39,14 @@
 .search-suggestions li[aria-selected="true"], .search-suggestions li[role="option"]:hover { background: var(--hover, #f2f2f2); }
 .also-bought { margin-top: 36px; }
 .also-bought-row { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+
+/* ---------- Phase 2: payment methods, account dashboard ---------- */
+.pay-methods { border: 0; padding: 0; margin: 0 0 16px; display: grid; gap: 8px; }
+.pay-methods .radio-card { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pay-methods .radio-card:has(input:disabled) { opacity: .6; }
+.stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; margin: 12px 0 16px; }
+.stat-tile { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border: 1px solid var(--line, #e5e5e5); border-radius: 10px; }
+.stat-tile strong { font-size: 22px; }
+.activity { padding-left: 18px; display: grid; gap: 6px; }
+.address-book, .saved-cards { list-style: none; padding: 0; display: grid; gap: 10px; }
+.address-book .card, .saved-cards .card { margin: 0; }

@@ -1,4 +1,4 @@
-import { $, $$, api, esc, money, toast, state, requireAuth, setTitle, setCartCount, navigate, field, showErrors, clearErrors, busy, getMeta, openModal, isDatabaseMode } from '../core.js';
+import { $, $$, api, esc, money, toast, state, requireAuth, setTitle, setCartCount, navigate, field, showErrors, clearErrors, busy, getMeta, openModal, isDatabaseMode, setAuth, formAlert } from '../core.js';
 import { deliveryEstimates, formatWindow, shortDate } from '../product-details.js';
 import { t } from '../locale.js';
 
@@ -78,10 +78,14 @@ export async function wizard(el, { params, isCurrent }) {
 
 /* ---------- step 1: address ---------- */
 function address(body, { meta, d }) {
-  const a = d.address || { fullName: state.user ? state.user.name : '', country: '' };
+  const a = d.address || { fullName: state.user && !state.user.guest ? state.user.name : '', country: '' };
   const country = meta.countries.find(c => c.code === a.country);
+  const guest = !!(state.user && state.user.guest);
   body.innerHTML = `<h2>${t("Shipping address")}</h2>
+    ${guest ? `<p class="alert info small" data-testid="guest-checkout-note">${t("You are checking out as a guest. You can create an account after placing your order.")}</p>` : ''}
+    <div id="saved-addresses"></div>
     <form id="address-form" novalidate data-testid="address-form">
+      ${guest ? field({ name: 'email', label: t("Email for your order confirmation"), type: 'email', value: a.email, testid: 'guest-email', attrs: 'autocomplete="email"' }) : ''}
       <div class="grid-2">
         ${field({ name: 'fullName', label: t("Full name"), value: a.fullName, testid: 'fullName', attrs: 'autocomplete="name"' })}
         ${field({ name: 'phone', label: t("Phone"), type: 'tel', value: a.phone, testid: 'phone', hint: t("10 digits, no spaces"), attrs: 'autocomplete="tel" inputmode="numeric" maxlength="10"' })}
@@ -104,10 +108,24 @@ function address(body, { meta, d }) {
     form.state.disabled = !c;
     $('#zip-hint', body).textContent = c ? c.zipHint : t("Depends on country");
   };
+  // SRS ACC-02: pick one of the saved addresses (memory mode, signed-in customers)
+  if (!guest && !isDatabaseMode()) api('/me/addresses', { quiet: true }).then(list => {
+    if (!list.length) return;
+    const box = $('#saved-addresses', body);
+    box.innerHTML = `<div class="field"><label for="saved-address">${t("Use a saved address")}</label><select id="saved-address" data-testid="saved-address-select"><option value="">${t("Enter a new address")}</option>${list.map(x => `<option value="${esc(x.id)}">${esc(x.label)} - ${esc(x.line1)}, ${esc(x.city)}</option>`).join('')}</select></div>`;
+    $('#saved-address', box).onchange = e => {
+      const x = list.find(y => y.id === e.target.value);
+      if (!x) return;
+      for (const k of ['fullName', 'phone', 'line1', 'line2', 'city', 'zip']) form[k].value = x[k] || '';
+      form.country.value = x.country; form.country.onchange(); form.state.value = x.state;
+    };
+  }).catch(() => {});
   form.onsubmit = e => {
     e.preventDefault(); clearErrors(form);
     const v = Object.fromEntries(['fullName', 'phone', 'line1', 'line2', 'city', 'country', 'state', 'zip'].map(k => [k, (form[k].value || '').trim()]));
+    if (guest) v.email = form.email.value.trim();
     const f = validateAddress(v, meta);
+    if (guest && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.email)) f.email = t("Enter an email for your order confirmation");
     if (Object.keys(f).length) return showErrors(form, f);
     draft.set({ address: v });
     navigate('/checkout/delivery');
@@ -141,11 +159,32 @@ function delivery(body, { meta, cart, d, el, isCurrent }) {
 
 /* ---------- step 3: payment ---------- */
 const TEST_CARDS = [['4242 4242 4242 4242', 'Success'], ['4000 0027 6000 3184', '3-D Secure challenge'], ['4000 0000 0000 0002', 'Declined'], ['4000 0000 0000 9995', 'Insufficient funds'], ['4000 0000 0000 0069', 'Expired card (bank)']];
-function paymentStep(body) {
+const METHODS = [['card', 'Credit or debit card'], ['wallet', 'Vortex Pay wallet'], ['upi', 'UPI (India only)'], ['cod', 'Cash on delivery']];
+function paymentStep(body, { cart, d }) {
   const p = payment || {};
+  const method = p.method || 'card';
+  const multi = !isDatabaseMode(); // SRS PAY-02: the PostgreSQL API only takes cards
+  const guest = !!(state.user && state.user.guest);
   const cards = isDatabaseMode() ? TEST_CARDS.filter(([n]) => n !== '4000 0027 6000 3184') : TEST_CARDS;
+  const country = (d.address || {}).country;
   body.innerHTML = `<h2>${t("Payment")}</h2>
     ${isDatabaseMode() ? `<p class="small muted" data-testid="payment-mode-note">${t("Database mode uses a simulated payment gateway: the 4242 card is approved, no real money moves, and 3-D Secure is not available.")}</p>` : ''}
+    ${multi ? `<fieldset class="pay-methods" data-testid="payment-methods"><legend class="label">${t("Payment method")}</legend>
+      ${METHODS.map(([id, label]) => {
+        const off = (id === 'upi' && country !== 'IN') || (id === 'cod' && cart.total > 500);
+        const why = id === 'upi' ? t("Only for delivery addresses in India") : t("Only for orders up to $500");
+        return `<label class="radio-card" data-testid="method-${id}"><input type="radio" name="method" value="${id}" ${method === id ? 'checked' : ''} ${off ? 'disabled' : ''} ${off ? `aria-describedby="why-${id}"` : ''}> <span>${t(label)}</span>${off ? `<span class="small muted" id="why-${id}">${why}</span>` : ''}</label>`;
+      }).join('')}</fieldset>` : ''}
+    <div data-method-panel="wallet" ${method === 'wallet' ? '' : 'hidden'}><form id="wallet-form" novalidate data-testid="wallet-form">
+      ${field({ name: 'walletEmail', label: t("Vortex Pay email"), type: 'email', value: p.walletEmail || '', testid: 'wallet-email', hint: t("Use declined@vortexpay.test to see a declined wallet."), attrs: 'autocomplete="email"' })}
+      <div class="spread"><a href="/checkout/delivery">${t("← Back")}</a><button class="btn" data-testid="continue-review-wallet">${t("Review order")}</button></div></form></div>
+    <div data-method-panel="upi" ${method === 'upi' ? '' : 'hidden'}><form id="upi-form" novalidate data-testid="upi-form">
+      ${field({ name: 'upiId', label: t("UPI ID"), value: p.upiId || '', testid: 'upi-id', hint: t("For example name@bank. IDs that start with fail@ are declined.") })}
+      <div class="spread"><a href="/checkout/delivery">${t("← Back")}</a><button class="btn" data-testid="continue-review-upi">${t("Review order")}</button></div></form></div>
+    <div data-method-panel="cod" ${method === 'cod' ? '' : 'hidden'}><form id="cod-form" novalidate data-testid="cod-form">
+      <p data-testid="cod-note">${t("Pay in cash when your order arrives. Available for orders up to $500.")}</p>
+      <div class="spread"><a href="/checkout/delivery">${t("← Back")}</a><button class="btn" data-testid="continue-review-cod">${t("Review order")}</button></div></form></div>
+    <div data-method-panel="card" ${method === 'card' ? '' : 'hidden'}>
     <details class="alert info test-cards" data-testid="test-cards"><summary style="cursor:pointer"><strong>${t("Test cards")}</strong> — ${t("any future expiry, any 3-digit CVV")}</summary>
       <table><tbody>${cards.map(([n, d]) => `<tr><td class="mono">${n}</td><td>${t(d)}</td><td><button type="button" class="btn link sm" data-card="${n}" data-testid="use-card-${n.replace(/\s/g, '')}">${t("Use")}</button></td></tr>`).join('')}</tbody></table></details>
     <form id="payment-form" novalidate data-testid="payment-form" autocomplete="off">
@@ -157,8 +196,19 @@ function paymentStep(body) {
         ${field({ name: 'cvv', label: 'CVV', type: 'password', value: p.cvv, testid: 'cvv', attrs: 'maxlength="4" inputmode="numeric" autocomplete="cc-csc"' })}
       </div>
       ${field({ name: 'cardName', label: t("Name on card"), value: p.cardName || (draft.get().address || {}).fullName || '', testid: 'cardName', attrs: 'autocomplete="cc-name"' })}
+      ${multi && !guest ? `<label class="check" style="margin-bottom:12px"><input type="checkbox" name="saveCard" ${p.saveCard ? 'checked' : ''} data-testid="save-card"> ${t("Save this card to my account (only the last 4 digits are kept)")}</label>` : ''}
       <div class="spread"><a href="/checkout/delivery" data-testid="back">${t("← Back")}</a><button class="btn" data-testid="continue-review">${t("Review order")}</button></div>
-    </form>`;
+    </form></div>`;
+  $$('[name=method]', body).forEach(r => (r.onchange = () => {
+    $$('[data-method-panel]', body).forEach(panel => (panel.hidden = panel.dataset.methodPanel !== r.value));
+  }));
+  const simple = (id, read, check) => {
+    const f = $(`#${id}`, body);
+    if (f) f.onsubmit = e => { e.preventDefault(); clearErrors(f); const v = read(f); const errs = check(v); if (Object.keys(errs).length) return showErrors(f, errs); payment = v; navigate('/checkout/review'); };
+  };
+  simple('wallet-form', f => ({ method: 'wallet', walletEmail: f.walletEmail.value.trim() }), v => (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.walletEmail) ? {} : { walletEmail: t("Enter the email of your Vortex Pay wallet") }));
+  simple('upi-form', f => ({ method: 'upi', upiId: f.upiId.value.trim() }), v => (/^[a-z0-9._-]{2,}@[a-z]{2,}$/i.test(v.upiId) ? {} : { upiId: t("Enter a UPI ID like name@bank") }));
+  simple('cod-form', () => ({ method: 'cod' }), () => ({}));
   const form = $('#payment-form', body);
   const fmt = () => {
     const digits = form.cardNumber.value.replace(/\D/g, '').slice(0, 19);
@@ -174,7 +224,7 @@ function paymentStep(body) {
   $$('[data-card]', body).forEach(b => (b.onclick = () => { form.cardNumber.value = b.dataset.card; fmt(); form.expiry.focus(); }));
   form.onsubmit = e => {
     e.preventDefault(); clearErrors(form);
-    const v = { cardNumber: form.cardNumber.value, expiry: form.expiry.value.trim(), cvv: form.cvv.value.trim(), cardName: form.cardName.value.trim() };
+    const v = { method: 'card', cardNumber: form.cardNumber.value, expiry: form.expiry.value.trim(), cvv: form.cvv.value.trim(), cardName: form.cardName.value.trim(), saveCard: !!(form.saveCard && form.saveCard.checked) };
     const f = validatePayment(v);
     if (Object.keys(f).length) return showErrors(form, f);
     payment = v;
@@ -186,7 +236,12 @@ function paymentStep(body) {
 function review(body, { meta, cart, d }) {
   const a = d.address, ship = meta.shipping.find(s => s.id === cart.shippingMethod);
   const country = meta.countries.find(c => c.code === a.country);
-  const num = payment.cardNumber.replace(/\s/g, '');
+  const isCard = !payment.method || payment.method === 'card';
+  const num = isCard ? payment.cardNumber.replace(/\s/g, '') : '';
+  const payText = isCard ? `${cardBrand(num)} ${t("ending in")} <strong data-testid="card-last4">${num.slice(-4)}</strong> · ${t("expires")} ${esc(payment.expiry)}`
+    : payment.method === 'wallet' ? `<span data-testid="review-method">${t("Vortex Pay wallet")}</span> · ${esc(payment.walletEmail)}`
+    : payment.method === 'upi' ? `<span data-testid="review-method">UPI</span> · ${esc(payment.upiId)}`
+    : `<span data-testid="review-method">${t("Cash on delivery")}</span>`;
   body.innerHTML = `<h2>${t("Review your order")}</h2>
     <div id="place-alert" role="alert" data-testid="payment-error" hidden></div>
     <div class="review-block" data-testid="review-address"><div class="spread"><strong>${t("Ship to")}</strong><a href="/checkout/address" data-testid="edit-address">${t("Edit")}</a></div>
@@ -194,7 +249,8 @@ function review(body, { meta, cart, d }) {
     <div class="review-block" data-testid="review-delivery"><div class="spread"><strong>${t("Delivery")}</strong><a href="/checkout/delivery" data-testid="edit-delivery">${t("Edit")}</a></div>
       <div>${esc(t(ship.label))}${d.notes ? `<br><span class="small muted">“${esc(d.notes)}”</span>` : ''}</div></div>
     <div class="review-block" data-testid="review-payment"><div class="spread"><strong>${t("Payment")}</strong><a href="/checkout/payment" data-testid="edit-payment">${t("Edit")}</a></div>
-      <div>${cardBrand(num)} ${t("ending in")} <strong data-testid="card-last4">${num.slice(-4)}</strong> · ${t("expires")} ${esc(payment.expiry)}</div></div>
+      <div>${payText}</div></div>
+    ${a.email ? `<div class="review-block" data-testid="review-email"><strong>${t("Confirmation email")}</strong><div>${esc(a.email)}</div></div>` : ''}
     <div class="review-block" data-testid="review-items"><strong>${t("Items")} (${cart.count})</strong>
       ${cart.items.map(i => `<div class="spread small" style="padding:3px 0" data-testid="review-item"><span>${esc(i.name)}${i.variant ? ` (${esc(i.variant.size)}/${esc(i.variant.color)})` : ''} × ${i.qty}</span><span>${money(i.lineTotal)}</span></div>`).join('')}</div>
     <form id="place-form" novalidate style="margin-top:14px">
@@ -211,7 +267,7 @@ function review(body, { meta, cart, d }) {
     if (!form.terms.checked) return showErrors(form, { terms: t("You must accept the terms of sale") });
     await busy(btn, async () => {
       try {
-        const r = await api('/checkout', { method: 'POST', headers: { 'Idempotency-Key': idempotencyKey }, body: { address: a, payment: { ...payment, cardNumber: num }, acceptTerms: form.terms.checked } });
+        const r = await api('/checkout', { method: 'POST', headers: { 'Idempotency-Key': idempotencyKey }, body: { address: a, payment: isCard ? { ...payment, cardNumber: num } : payment, acceptTerms: form.terms.checked } });
         if (r.status === 'requires_action') {
           const order = await threeDS(r.challengeId, cart.total);
           return done(order);
@@ -222,7 +278,7 @@ function review(body, { meta, cart, d }) {
           const addr = Object.keys(err.fields).some(k => ['fullName', 'phone', 'line1', 'city', 'country', 'state', 'zip'].includes(k));
           showAlert(`<strong>${t("Please fix the following:")}</strong><ul style="margin:6px 0 0">${Object.values(err.fields).map(m => `<li>${esc(m)}</li>`).join('')}</ul>${addr ? '<a href="/checkout/address">Edit address</a>' : '<a href="/checkout/payment">Edit payment</a>'}`);
         } else if (err.status === 402) {
-          showAlert(`<strong>${t("Payment failed:")}</strong> <span data-testid="payment-error-message">${esc(err.message)}</span>. <a href="/checkout/payment" data-testid="update-payment">${t("Use a different card")}</a>`);
+          showAlert(`<strong>${t("Payment failed:")}</strong> <span data-testid="payment-error-message">${esc(err.message)}</span>. <a href="/checkout/payment" data-testid="update-payment">${t(isCard ? "Use a different card" : "Choose another payment method")}</a>`);
         } else showAlert(`<strong>We couldn't place your order.</strong> <span data-testid="payment-error-message">${esc(err.message)}</span>`);
       }
     }, t("Processing payment…"));
@@ -272,7 +328,9 @@ export async function complete(el, { params, isCurrent }) {
       <section class="card" data-testid="confirmation-delivery" aria-label="Delivery estimate"><h2>Delivery</h2>
         <p data-testid="confirmation-estimate">Arrives by <strong>${shortDate(window_.to)}</strong></p><p class="small muted">${formatWindow(window_)} · ${esc(o.shippingMethod || 'standard')}</p></section>
       <section class="card" data-testid="confirmation-payment" aria-label="Payment"><h2>Payment</h2>
-        <p>${esc(pay.brand || 'Card')} ending in <strong data-testid="confirmation-last4">${esc(pay.last4 || '')}</strong></p><p class="small muted">Simulated payment - no money moved.</p></section>
+        ${pay.last4 ? `<p>${esc(pay.brand || 'Card')} ending in <strong data-testid="confirmation-last4">${esc(pay.last4)}</strong></p>`
+          : `<p data-testid="confirmation-method">${esc(pay.brand || 'Payment')}${pay.account ? ` · ${esc(pay.account)}` : pay.upiId ? ` · ${esc(pay.upiId)}` : ''}</p>${pay.dueOnDelivery ? `<p class="small" data-testid="confirmation-cod-due">Pay ${money(o.total)} when it arrives.</p>` : ''}`}
+        <p class="small muted">Simulated payment - no money moved.</p></section>
       <section class="card" data-testid="confirmation-totals" aria-label="Totals"><h2>Totals</h2>
         <table class="confirm-totals" style="width:100%"><tbody>
           <tr><td>Subtotal</td><td>${money(o.subtotal)}</td></tr>
@@ -284,8 +342,40 @@ export async function complete(el, { params, isCurrent }) {
     ${isDatabaseMode()
       ? `<p class="muted small">${t("This store is running on the database-backed API. Order status is managed by the server; live status updates are not available in this mode.")}</p>`
       : `<p class="muted small">${t("A confirmation email is waiting in the")} <a href="/mailbox?to=${encodeURIComponent(state.user ? state.user.email : '')}" data-testid="confirmation-inbox">${t("test inbox")}</a>. ${t("Status updates arrive live while you browse.")}</p>`}
+    ${state.user && state.user.guest ? guestUpgradeForm(ad) : ''}
     <div class="row" style="justify-content:center;margin-top:16px"><a class="btn" href="/orders/${esc(o.id)}" data-testid="view-order">${t("View order")}</a><a class="btn secondary" href="/shop" data-testid="continue-shopping">${t("Continue shopping")}</a></div>
   </div>`;
+  bindGuestUpgrade(el);
 }
 
 
+
+/* ---------- SRS ACC-01: a guest turns the order into an account ---------- */
+function guestUpgradeForm(ad) {
+  return `<section class="card guest-upgrade" style="text-align:left;max-width:520px;margin:20px auto 0" aria-labelledby="upgrade-title" data-testid="guest-upgrade">
+    <h2 id="upgrade-title">${t("Save your details for next time")}</h2>
+    <p class="small muted">${t("Create an account to track this order and check out faster. Your order moves to the new account.")}</p>
+    <form id="upgrade-form" novalidate data-testid="upgrade-form">
+      <div data-form-alert hidden role="alert"></div>
+      ${field({ name: 'name', label: t("Full name"), value: ad.fullName || '', testid: 'upgrade-name', attrs: 'autocomplete="name"' })}
+      ${field({ name: 'email', label: t("Email"), type: 'email', value: (state.user && !String(state.user.email).endsWith('@guest.vortex.test')) ? state.user.email : '', testid: 'upgrade-email', attrs: 'autocomplete="email"' })}
+      ${field({ name: 'username', label: t("Username"), testid: 'upgrade-username', attrs: 'autocomplete="username"' })}
+      ${field({ name: 'password', label: t("Password"), type: 'password', testid: 'upgrade-password', hint: t("Min 8 characters with upper, lower case and a number"), attrs: 'autocomplete="new-password"' })}
+      ${field({ name: 'confirmPassword', label: t("Confirm password"), type: 'password', testid: 'upgrade-confirm', attrs: 'autocomplete="new-password"' })}
+      <div class="field" data-field="acceptTerms"><label class="check"><input type="checkbox" name="acceptTerms" data-testid="upgrade-terms"> ${t("I accept the terms")}</label><p class="field-error"></p></div>
+      <button class="btn" data-testid="create-account">${t("Create account")}</button>
+    </form></section>`;
+}
+function bindGuestUpgrade(el) {
+  const form = $('#upgrade-form', el);
+  if (!form) return;
+  form.onsubmit = async e => {
+    e.preventDefault(); clearErrors(form);
+    const body = { name: form.name.value.trim(), email: form.email.value.trim(), username: form.username.value.trim(), password: form.password.value, confirmPassword: form.confirmPassword.value, acceptTerms: form.acceptTerms.checked };
+    try {
+      const user = await api('/me/upgrade', { method: 'POST', body });
+      setAuth(state.token, user);
+      $('[data-testid=guest-upgrade]', el).innerHTML = `<p class="alert success" role="status" data-testid="upgrade-success">${t("Account created. You are signed in as {name}.", { name: esc(user.username) })}</p>`;
+    } catch (err) { if (err.fields) showErrors(form, err.fields); formAlert(form, err.message); }
+  };
+}

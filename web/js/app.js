@@ -44,7 +44,7 @@ const routes = [
   [/^\/checkout(?:\/(address|delivery|payment|review))?$/, 'checkout', 'wizard'],
   [/^\/orders$/, 'orders', 'list'], [/^\/orders\/([\w-]+)$/, 'orders', 'detail'],
   [/^\/settings$/, 'account', 'settings'],
-  [/^\/account(?:\/(profile|security|avatar|settings))?$/, 'account', 'render'],
+  [/^\/account(?:\/(profile|security|avatar|settings|dashboard|addresses|cards))?$/, 'account', 'render'],
   [/^\/admin(?:\/(products|orders|users))?$/, 'admin', 'render'],
   [/^\/business(?:\/(seller|travel|finance|learning))?$/, 'business', 'render'],
   [/^\/marketplace(?:\/(products|catalog|enquiries|files))?$/, 'marketplace', 'render'],
