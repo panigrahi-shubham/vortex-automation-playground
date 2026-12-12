@@ -416,7 +416,7 @@ function cartView(req) {
   const c = cart.coupon && COUPONS[cart.coupon];
   if (c) {
     // SRS CART-04: a category coupon only discounts lines from that category
-    const base = c.category ? r2(items.filter(i => i.category === c.category).reduce((s, i) => s + i.lineTotal, 0)) : subtotal;
+    const base = c.category && !bug(req) ? r2(items.filter(i => i.category === c.category).reduce((s, i) => s + i.lineTotal, 0)) : subtotal; // BUG-09: bug mode discounts every line
     if (c.category && !base) couponError = `${cart.coupon} only applies to ${c.category} items`;
     else if (c.min && subtotal < c.min) couponError = `Add $${r2(c.min - subtotal).toFixed(2)} more to use ${cart.coupon}`;
     else {
@@ -830,7 +830,7 @@ api.get('/test/mailbox', (req, res) => {
 });
 api.delete('/test/mailbox', (req, res) => { db.mailbox = []; res.json({ ok: true }); });
 require('./srs-test-routes')(api, { db, auth, fail, FLOW, setStatus, placeOrder, cartView, lineId, COUPONS });
-orderRoutes = require('./srs-order-routes')(api, { db, auth, admin, fail, sendMail, emit, productionLocked });
+orderRoutes = require('./srs-order-routes')(api, { db, auth, admin, fail, sendMail, emit, productionLocked, bug });
 accountRoutes = require('./srs-account-routes')(api, { db, auth, fail, issueSession, publicUser, sendMail, COUNTRIES, EMAIL_RE, strongPassword, luhn });
 
 api.use((req, res) => fail(res, 404, `No route for ${req.method} /api${req.path}`));

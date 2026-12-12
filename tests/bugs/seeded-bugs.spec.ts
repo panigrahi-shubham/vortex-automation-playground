@@ -68,6 +68,23 @@ test.describe('API level', () => {
     const me = await ShopApi.ok(await api.with(BUGS).put('/me', { name: 'Rupesh Kumar', email: (await (await api.get('/me')).json()).email }));
     expect(me.name).toBe('Rupesh Kumar');
   });
+  test('BUG-09 BOOKS15 only discounts Books', async ({ api }) => {
+    test.fail(true, 'BUG-09: the category coupon discounts every line');
+    const buggy = api.with(BUGS);
+    await buggy.addToCart(PRODUCTS.pragmaticTester.id, 1);
+    await buggy.addToCart(PRODUCTS.mug.id, 1);
+    const cart = await ShopApi.ok(await buggy.post('/cart/coupon', { code: 'BOOKS15' }));
+    expect(cart.discount).toBe(round2(PRODUCTS.pragmaticTester.price * 0.15));
+  });
+
+  test('BUG-10 cancelling one unit refunds its price plus tax', async ({ api }) => {
+    test.fail(true, 'BUG-10: partial-cancellation refunds leave out the tax');
+    const buggy = api.with(BUGS);
+    await buggy.addToCart(PRODUCTS.mug.id, 2);
+    const order = await buggy.checkout();
+    const { refund } = await ShopApi.ok(await buggy.post(`/orders/${order.id}/cancel-items`, { items: [{ lineId: order.items[0].lineId, qty: 1 }] }));
+    expect(refund.amount).toBe(round2(PRODUCTS.mug.price * 1.08));
+  });
 });
 
 test.describe('UI level', () => {

@@ -89,6 +89,9 @@ function notFound(el) {
   el.innerHTML = `<div class="empty" data-testid="not-found"><div class="big">🧭</div><h1>Page not found</h1><p>No page lives at <code>${esc(location.pathname)}</code>.</p><a class="btn" href="/shop">Back to the shop</a></div>`;
 }
 function highlightNav(path) {
+  // SRS NFR-04: mark the current tab in the mobile tab bar
+  const tab = path.startsWith('/cart') ? 'cart' : path.startsWith('/orders') ? 'orders' : path.startsWith('/account') ? 'account' : path.startsWith('/shop') || path.startsWith('/product') ? 'shop' : '';
+  $$('.tab-bar a').forEach(a => { a.dataset.tab === tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
   $$('.main-nav a').forEach(a => { const on = path === a.getAttribute('href') || path.startsWith(a.getAttribute('href') + '/'); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
 }
 window.addEventListener('popstate', router);
@@ -326,3 +329,13 @@ function connectEvents() {
 
 
 
+
+// SRS NFR-04: the tab bar cart count mirrors the header badge
+{
+  const source = document.getElementById('cart-count'), copy = document.querySelector('[data-testid=tab-bar-cart-count]');
+  if (source && copy) {
+    const sync = () => { copy.textContent = source.textContent; copy.dataset.zero = source.dataset.zero || String(source.textContent === '0'); };
+    new MutationObserver(sync).observe(source, { childList: true, characterData: true, subtree: true, attributes: true });
+    sync();
+  }
+}

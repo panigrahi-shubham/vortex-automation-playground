@@ -68,6 +68,14 @@
 
   <div class="vortex-practice-banner" id="vortex-practice-banner" data-testid="vortex-practice-banner" hidden>Personal practice workspace <a href="/practice">Manage defects and reset →</a></div>
   <main id="app" tabindex="-1" aria-live="polite"></main>
+  <!-- SRS NFR-04: bottom tab bar on small screens -->
+  <nav class="tab-bar" aria-label="Quick links" data-testid="tab-bar">
+    <a href="/shop" data-tab="shop"><span aria-hidden="true">⌂</span>Shop</a>
+    <a href="/shop?focus=search" data-tab="search"><span aria-hidden="true">⌕</span>Search</a>
+    <a href="/cart" data-tab="cart"><span aria-hidden="true">🛍</span>Cart <span class="tab-count" data-testid="tab-bar-cart-count" data-zero="true">0</span></a>
+    <a href="/orders" data-tab="orders"><span aria-hidden="true">☰</span>Orders</a>
+    <a href="/account/dashboard" data-tab="account"><span aria-hidden="true">◯</span>Account</a>
+  </nav>
 
   <footer class="site-footer">
     <div class="inner">

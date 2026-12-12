@@ -7,7 +7,7 @@ const RETURN_REASONS = ['Changed my mind', 'Arrived damaged', 'Wrong item sent',
 const RETURN_FLOW = ['Requested', 'Approved', 'Refunded'];
 const r2 = n => Math.round(n * 100) / 100;
 
-module.exports = function registerOrderRoutes(api, { db, auth, admin, fail, sendMail, emit, productionLocked }) {
+module.exports = function registerOrderRoutes(api, { db, auth, admin, fail, sendMail, emit, productionLocked, bug }) {
   /* ---------- TST-05: the clock ---------- */
   // Order of precedence: the x-vortex-clock header, then the caller's own test clock, then real time.
   // Both are ignored in production. The clock affects return windows and the tracking timeline.
@@ -101,7 +101,7 @@ module.exports = function registerOrderRoutes(api, { db, auth, admin, fail, send
     for (const { line, qty } of r.picked) {
       line.cancelledQty = (line.cancelledQty || 0) + qty;
       const p = db.products.find(x => x.id === line.productId); if (p) p.stock += qty;
-      amount += unitRefund(o, line) * qty;
+      amount += (bug(req) ? line.price : unitRefund(o, line)) * qty; // BUG-10: bug mode refunds the price without tax
       items.push({ lineId: line.lineId, name: line.name, qty });
     }
     const refund = { id: `RF-${o.id.slice(4)}-${(o.refunds || []).length + 1}`, type: 'cancellation', items, amount: r2(amount), at: new Date().toISOString() };

@@ -234,6 +234,7 @@ export async function list(el, { query, isCurrent }) {
     e.preventDefault(); sf.q.value = dym.dataset.q; search();
   });
   bindSuggestions(sf, el, isCurrent, search);
+  if (query.get('focus') === 'search') sf.q.focus(); // mobile tab bar "Search"
   const ratingFilter = $('[name=minRating]', el);
   if (ratingFilter) ratingFilter.onchange = e => { params.minRating = e.target.value; refilter(); };
   $('#apply-price', el).onclick = () => { params.minPrice = $('[name=minPrice]', el).value; params.maxPrice = $('[name=maxPrice]', el).value; refilter(); };
