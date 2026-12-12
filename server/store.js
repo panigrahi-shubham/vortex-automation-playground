@@ -154,6 +154,7 @@ function reset() {
   db.mailbox = [];       // fake email inbox
   db.helpfulVotes = {};  // `${reviewId}:${username}` -> true (PDP-02)
   db.idempotency = {};   // `${username}:${Idempotency-Key}` -> order id (PAY-05)
+  db.clocks = {};        // username -> clock offset in ms (TST-05)
   db.couponUses = {};    // `${username}:${code}` -> order id (CART-04 single-use coupons)
   db.chaos = { ...DEFAULT_CHAOS };
   db.nextOrder = 100001;

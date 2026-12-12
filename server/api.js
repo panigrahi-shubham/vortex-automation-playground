@@ -8,7 +8,7 @@ api.use(guard);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const r2 = n => Math.round(n * 100) / 100;
 const fail = (res, status, error, extra = {}) => res.status(status).json({ error, ...extra });
-let accountRoutes; // SRS ACC-01/02, registered near the end of this file
+let accountRoutes, orderRoutes; // SRS ACC-01/02 and ORD-02..04, registered near the end of this file
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const strongPassword = p => typeof p === 'string' && p.length >= 8 && /[a-z]/.test(p) && /[A-Z]/.test(p) && /\d/.test(p);
 const code6 = () => String(crypto.randomInt(100000, 1000000));
@@ -698,6 +698,7 @@ const STATUS_MAIL = {
   Cancelled: ['was cancelled', 'Your order was cancelled. Any payment will be refunded to the original payment method.']
 };
 function setStatus(order, status) {
+  if (status === 'Shipped') orderRoutes.assignTracking(order); // SRS ORD-02
   order.status = status;
   order.updatedAt = new Date().toISOString();
   order.history.push({ status, at: order.updatedAt });
@@ -729,7 +730,7 @@ api.get('/orders/:id', auth, (req, res) => { const o = myOrder(req, res); if (o)
 api.post('/orders/:id/cancel', auth, (req, res) => {
   const o = myOrder(req, res); if (!o) return;
   if (!['Placed', 'Processing'].includes(o.status)) return fail(res, 409, `Order cannot be cancelled once ${o.status.toLowerCase()}`);
-  for (const i of o.items) { const p = db.products.find(x => x.id === i.productId); if (p) p.stock += i.qty; }
+  for (const i of o.items) { const p = db.products.find(x => x.id === i.productId); if (p) p.stock += i.qty - (i.cancelledQty || 0); }
   setStatus(o, 'Cancelled');
   res.json(o);
 });
@@ -829,6 +830,7 @@ api.get('/test/mailbox', (req, res) => {
 });
 api.delete('/test/mailbox', (req, res) => { db.mailbox = []; res.json({ ok: true }); });
 require('./srs-test-routes')(api, { db, auth, fail, FLOW, setStatus, placeOrder, cartView, lineId, COUPONS });
+orderRoutes = require('./srs-order-routes')(api, { db, auth, admin, fail, sendMail, emit, productionLocked });
 accountRoutes = require('./srs-account-routes')(api, { db, auth, fail, issueSession, publicUser, sendMail, COUNTRIES, EMAIL_RE, strongPassword, luhn });
 
 api.use((req, res) => fail(res, 404, `No route for ${req.method} /api${req.path}`));

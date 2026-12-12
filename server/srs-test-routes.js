@@ -82,6 +82,7 @@ module.exports = function registerSrsTestRoutes(api, { db, auth, fail, FLOW, set
     db.orders = db.orders.filter(o => o.username !== user);
     db.carts[user] = { items: [], coupon: null, shipping: 'standard', saved: [] };
     db.wishlists[user] = [];
+    if (db.clocks) delete db.clocks[user];
     db.couponUses = Object.fromEntries(Object.entries(db.couponUses || {}).filter(([k]) => !k.startsWith(`${user}:`)));
     db.mailbox = db.mailbox.filter(m => m.to !== email);
     db.helpfulVotes = Object.fromEntries(Object.entries(db.helpfulVotes).filter(([k]) => !k.endsWith(`:${user}`)));

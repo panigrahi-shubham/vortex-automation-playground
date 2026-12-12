@@ -50,3 +50,9 @@
 .activity { padding-left: 18px; display: grid; gap: 6px; }
 .address-book, .saved-cards { list-style: none; padding: 0; display: grid; gap: 10px; }
 .address-book .card, .saved-cards .card { margin: 0; }
+
+/* ---------- Phase 2: parcel tracking, refunds, returns ---------- */
+.tracking-events { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 10px; border-left: 2px solid var(--line, #e5e5e5); padding-left: 14px; }
+ul.plain { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.pick-table { width: 100%; margin-bottom: 10px; }
+.pick-table td, .pick-table th { padding: 6px 4px; }
