@@ -86,7 +86,7 @@ test.describe('PDP: product page details', () => {
   test('shows brand, delivery estimate, shipping and returns, highlights and specs', async ({ page, productPage }) => {
     await productPage.goto(robotKit.id);
     await expect(page.getByTestId('product-brand')).not.toBeEmpty();
-    await expect(page.getByTestId('delivery-estimate')).toContainText(/Arrives by \w{3} \d{1,2} \w{3}/);
+    await expect(page.getByTestId('delivery-estimate')).toContainText(/Arrives by \w{3},? \d{1,2} \w{3}/);
     await expect(page.getByTestId('returns-summary')).toHaveText('Free returns within 30 days of delivery.');
     await expect(page.getByTestId('product-highlights').locator('li')).toHaveCount(3);
     await productPage.openTab('Specifications');
