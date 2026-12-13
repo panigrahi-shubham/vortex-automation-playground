@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 /** Seed data that never changes between resets — safe to hard-code in tests. */
 export const PASSWORD = 'secret123';
 export const STRONG_PASSWORD = 'Playwright123';
@@ -63,4 +65,4 @@ export const FREE_SHIPPING_OVER = 100;
 export const money = (text: string | null) => Number((text ?? '').replace(/[^0-9.-]/g, ''));
 export const round2 = (n: number) => Math.round(n * 100) / 100;
 /** Unique, valid username (3-20 chars, [a-z0-9_]) — safe for parallel workers. */
-export const uniqueName = (prefix = 'pw') => `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`.slice(0, 20);
+export const uniqueName = (prefix = 'pw') => `${prefix}_${Date.now().toString(36)}${randomUUID().slice(0, 4)}`.slice(0, 20);

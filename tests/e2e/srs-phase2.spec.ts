@@ -16,6 +16,8 @@ const ITEMS = {
 };
 
 async function axe(page: Page, include?: string) {
+  // finish entry animations (e.g. a toast fading in) so colour contrast is measured on the final colours
+  await page.waitForFunction(() => document.getAnimations().every(a => a.playState !== 'running' || a.effect?.getTiming().iterations === Infinity));
   let scan = new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']);
   if (include) scan = scan.include(include);
   const { violations } = await scan.analyze();

@@ -34,6 +34,7 @@ Verified on 13 Dec 2026 (local, legacy memory mode, Chromium):
 - Cart lines for products with options carry `variant.option` (`{ name, value }`); the line id includes the value, and the price and stock come from that value. `POST /api/cart` without an option for such a product returns `422` "Please choose a Colour" (or the option's name).
 - Restocking after cancellations and returns updates the option's stock too.
 - `POST /api/test/reset-me` also clears your disruptions and sign-in counters.
+- `POST /api/login` has a fixed safety ceiling of 120 requests per minute per username (`429`, code `login_flood`), always on and separate from the DIS-01 disruption. It uses `express-rate-limit`.
 - Request bodies over a route's limit now say which limit applies ("File too large (max 5 MB)").
 - The practice OpenAPI document is now `docs/api/openapi.practice.v0.3.json` (58 operations); `openapi.practice.v0.2.json` was replaced by it.
 

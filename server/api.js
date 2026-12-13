@@ -1,5 +1,6 @@
 const express = require('express');
 const crypto = require('crypto');
+const { rateLimit } = require('express-rate-limit');
 const { db, reset, recomputeRatings, SELLERS, CATEGORIES, COUPONS, SHIPPING, COUNTRIES, DEFAULT_CHAOS } = require('./store');
 
 const api = express.Router();
@@ -125,7 +126,13 @@ api.put('/me/disruptions', auth, (req, res) => {
   res.json({ settings: { loginRateLimit: !!next.loginRateLimit }, available: DISRUPTIONS });
 });
 
-api.post('/login', async (req, res) => {
+// Generous per-account ceiling so the public practice site cannot be brute-forced; far above what a test suite sends.
+// Keyed by username, not IP, because the hosted site sits behind a proxy where every visitor shares one address.
+const loginFloodLimit = rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-7', legacyHeaders: false,
+  keyGenerator: req => `login:${String((req.body && req.body.username) || '').toLowerCase().slice(0, 120)}`,
+  validate: { xForwardedForHeader: false },
+  handler: (req, res) => fail(res, 429, 'Too many sign-in requests for this account. Try again in a minute', { code: 'login_flood' }) });
+api.post('/login', loginFloodLimit, async (req, res) => {
   const { username, password, remember } = req.body || {};
   if (!username || !password) return fail(res, 422, 'Username and password are required');
   const key = String(username).toLowerCase();
@@ -300,6 +307,7 @@ api.get('/products/facets', optionalUser, (req, res) => {
 
 /* ---------- SRS CAT-03: search suggestions and "did you mean" ---------- */
 function editDistance(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length > 64 || b.length > 64) return Infinity;
   const row = Array.from({ length: b.length + 1 }, (_, i) => i);
   for (let i = 1; i <= a.length; i++) {
     let prev = row[0]; row[0] = i;
@@ -331,7 +339,7 @@ function didYouMean(term) {
   return changed ? fixed : null;
 }
 api.get('/search/suggest', (req, res) => {
-  const term = String(req.query.q || '').trim().toLowerCase();
+  const term = String(req.query.q || '').trim().toLowerCase().slice(0, 100);
   if (term.length < 2) return res.json({ query: term, suggestions: [], categories: [] });
   const hits = db.products.filter(p => p.name.toLowerCase().includes(term));
   // names that start with the term first, then the rest; both alphabetical
