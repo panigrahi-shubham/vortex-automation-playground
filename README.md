@@ -35,6 +35,8 @@ Open `http://localhost:3000/shop` and register an account. The catalog seed does
 | PostgreSQL | `DATABASE_URL` set and `SHOPLAB_STORAGE` is not `legacy` | `/api/v2` through `web/js/api-v2.js` | Primary persistent application |
 | Legacy memory | `SHOPLAB_STORAGE=legacy`, or no `DATABASE_URL` | `/api` | Reference regression suite and original test controls |
 
+**Public memory demo.** Production (`NODE_ENV=production` or `VERCEL_ENV=production`) refuses memory mode unless you also set `VORTEX_PUBLIC_MEMORY_DEMO=1`. With `SHOPLAB_STORAGE=legacy` and that flag, a production deployment serves the in-memory API so the SRS phase 1–3 features work. Test controls (`/api/test/*`, `/api/reset`, `/api/chaos`) still return 404. Data lives in the server's memory, so it resets whenever the server restarts.
+
 `GET /api/config` reports the selected storage. The SPA reads it before routing. These storage modes do **not** implement the planned Normal / Practice / Defect Lab runtime modes described in the master plan.
 
 The legacy suite is pinned to memory mode by `playwright.config.ts`. Stop another local server on port 3000 before letting Playwright manage its own server; otherwise a local run can reuse a server in the wrong mode. Do not run the reset-driven reference suite against a shared or public instance.
