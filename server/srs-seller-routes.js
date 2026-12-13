@@ -58,10 +58,10 @@ module.exports = function registerSellerRoutes(api, { db, auth, fail, SELLERS, C
     const name = String(req.query.name || 'image').slice(0, 120);
     if (!UPLOAD_TYPES.includes(mime)) return fail(res, 415, `${name} was not added: use PNG, JPG or WebP up to 5 MB`, { code: 'unsupported_type' });
     const buf = Buffer.isBuffer(req.body) ? req.body : null;
-    if (!buf || !buf.length) return fail(res, 400, 'Empty file');
-    if (buf.length > MAX_UPLOAD) return fail(res, 413, `${name} was not added: use PNG, JPG or WebP up to 5 MB`);
+    if (!buf || !buf.byteLength) return fail(res, 400, 'Empty file');
+    if (buf.byteLength > MAX_UPLOAD) return fail(res, 413, `${name} was not added: use PNG, JPG or WebP up to 5 MB`);
     const id = crypto.randomUUID();
-    db.uploads[id] = { id, owner: req.user.username, name, mime, size: buf.length, buf: Buffer.from(buf), createdAt: new Date().toISOString() };
+    db.uploads[id] = { id, owner: req.user.username, name, mime, size: buf.byteLength, buf: Buffer.from(buf), createdAt: new Date().toISOString() };
     res.status(201).json(uploadView(db.uploads[id]));
   });
   const uploadView = u => ({ id: u.id, name: u.name, mime: u.mime, size: u.size, url: `/api/uploads/${u.id}` });
