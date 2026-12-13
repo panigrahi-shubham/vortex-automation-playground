@@ -62,7 +62,7 @@ export async function login(el, { query }) {
     ${isDatabaseMode() ? '' : `<details class="card small" style="margin-top:16px" data-testid="test-accounts">
       <summary style="cursor:pointer;font-weight:600">Test accounts (password <code>secret123</code>)</summary>
       <table style="margin-top:8px"><tbody>
-        ${[['standard_user', 'Happy path'], ['locked_user', '423 locked'], ['slow_user', '3 s login delay'], ['problem_user', 'Seeded bugs ON'], ['mfa_user', 'Email OTP (2FA)'], ['admin_user', 'Admin console']]
+        ${[['standard_user', 'Happy path'], ['locked_user', '423 locked'], ['slow_user', '3 s login delay'], ['problem_user', 'Seeded bugs ON'], ['mfa_user', 'Email OTP (2FA)'], ['admin_user', 'Admin console'], ['seller_user', 'Seller: Keyhaus Store'], ['seller_two', 'Seller: Trailhead Sports'], ['support_user', 'Support agent']]
           .map(([u, d]) => `<tr><td><code>${u}</code></td><td class="muted">${d}</td><td class="num"><button class="btn link sm" type="button" data-fill="${u}" data-testid="fill-${u}">Use</button></td></tr>`).join('')}
       </tbody></table>
     </details>`}</div>`;
@@ -98,7 +98,10 @@ export async function login(el, { query }) {
         toast(`Welcome back, ${r.user.name}!`);
         navigate(safeReturn(query), { replace: true });
       } catch (err) {
-        formAlert(form, err.message);
+        // SRS DIS-01: say when sign-in opens again, and how many tries are left before the lock
+        if (err.status === 429 && err.data.retryAt) formAlert(form, `${err.message} (at ${new Date(err.data.retryAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}).`);
+        else if (err.status === 401 && Number.isInteger(err.data.attemptsLeft)) formAlert(form, err.data.attemptsLeft ? `${err.message}. ${err.data.attemptsLeft} attempt${err.data.attemptsLeft === 1 ? '' : 's'} left before sign-in is paused for 5 minutes.` : `${err.message}. Sign-in is now paused for 5 minutes.`);
+        else formAlert(form, err.message);
         form.password.value = '';
       }
     }, 'Signing in…');

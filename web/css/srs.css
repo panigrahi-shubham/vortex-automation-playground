@@ -71,3 +71,114 @@ ul.plain { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
   .chaos { bottom: 72px; }
 }
 body:has(.biz-shell) .tab-bar, body:has(.biz-welcome) .tab-bar { display: none; }
+
+/* ---------- SRS Phase 3: message center (MSG-02) ---------- */
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 99px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); font: inherit; font-size: 13px; cursor: pointer; }
+.chip[aria-pressed="true"], .chip[aria-selected="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.chip .chip-count { font-weight: 700; }
+.unread-badge { margin-left: 6px; background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.msg-center { display: grid; grid-template-columns: 320px minmax(0, 1fr) 260px; gap: 16px; align-items: start; }
+.msg-pane, .msg-context { padding: 16px; }
+.msg-pane-head h1 { font-size: 24px; margin: 0; }
+.msg-search { width: 100%; margin: 12px 0 8px; }
+.msg-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.thread-list { list-style: none; margin: 0 -16px; padding: 0; border-top: 1px solid var(--line); }
+.thread-item { display: flex; gap: 10px; align-items: flex-start; padding: 12px 16px; border-bottom: 1px solid var(--line); color: var(--ink); border-left: 3px solid transparent; }
+.thread-item:hover { background: var(--surface-2); text-decoration: none; }
+.thread-item.active { background: var(--surface-2); border-left-color: var(--accent); }
+.thread-item.unread .thread-title { font-weight: 800; }
+.thread-main { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.thread-preview { color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.thread-empty { padding: 16px; }
+.unread-dot { min-width: 22px; height: 22px; border-radius: 99px; background: var(--accent); color: var(--accent-ink); font-size: 12px; font-weight: 700; display: grid; place-items: center; padding: 0 6px; align-self: center; }
+.avatar.sm { width: 34px; height: 34px; font-size: 12px; flex: none; }
+.badge.role-seller { background: var(--ok-soft); color: var(--ok); border-color: transparent; font-size: 10px; }
+.badge.role-support { background: var(--info-soft); color: var(--info); border-color: transparent; font-size: 10px; }
+.badge.role-buyer { font-size: 10px; }
+.msg-convo { display: flex; flex-direction: column; min-height: 560px; padding: 0; overflow: hidden; }
+.convo-head { padding: 16px 20px; border-bottom: 1px solid var(--line); gap: 12px; }
+.convo-head h2 { margin: 0; font-size: 19px; }
+.convo-head p { margin: 2px 0 0; }
+.msg-log { list-style: none; margin: 0; padding: 20px; flex: 1; overflow-y: auto; max-height: 60vh; display: flex; flex-direction: column; gap: 14px; background: var(--surface-2); }
+.chat-msg { max-width: 78%; display: grid; gap: 4px; }
+.chat-msg.mine { align-self: flex-end; justify-items: end; }
+.chat-msg .bubble { padding: 10px 14px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); line-height: 1.45; overflow-wrap: anywhere; }
+.chat-msg.mine .bubble { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.msg-from, .msg-time { margin: 0; }
+.msg-note { align-self: center; background: var(--surface); border: 1px solid var(--line); border-radius: 99px; padding: 4px 12px; text-align: center; }
+.msg-attachments { display: flex; flex-wrap: wrap; gap: 8px; }
+.msg-attachment { margin: 0; }
+.msg-attachment img { width: 160px; height: 120px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); display: block; }
+.composer { padding: 14px 20px; border-top: 1px solid var(--line); }
+.composer-row { display: flex; gap: 10px; align-items: flex-start; }
+.composer-field { flex: 1; margin: 0; }
+.composer textarea { width: 100%; resize: vertical; }
+.attach-btn { padding-inline: 12px; }
+.pending-attachments { list-style: none; display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 0; padding: 0; }
+.msg-empty { margin: auto; }
+.msg-context h3 { font-size: 15px; margin: 0 0 8px; }
+.msg-context section { margin-bottom: 18px; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; }
+.btn.block { width: 100%; margin-top: 8px; justify-content: center; }
+.sold-by { margin: -2px 0 10px; }
+.toast-undo { margin-left: 12px; }
+
+/* ---------- SRS Phase 3: seller dashboard (SEL-01..03) ---------- */
+.seller-toolbar { gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.seller-toolbar .msg-search { width: 260px; margin: 0; }
+.seller-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.seller-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+.seller-card { padding: 0 0 14px; overflow: hidden; }
+.seller-card h3 { font-size: 16px; margin: 10px 14px 2px; }
+.seller-card p, .seller-card .row { margin: 4px 14px; }
+.seller-card .row { gap: 8px; flex-wrap: wrap; }
+.seller-card-img { position: relative; aspect-ratio: 4 / 3; background: var(--surface-2); display: grid; place-items: center; }
+.seller-card-img img { width: 100%; height: 100%; object-fit: cover; }
+.seller-card-badge { position: absolute; top: 10px; left: 10px; }
+.delete-head { display: flex; gap: 14px; align-items: flex-start; }
+.delete-head h2 { margin: 0 0 4px; }
+.danger-icon { flex: none; width: 40px; height: 40px; border-radius: 10px; background: var(--bad-soft); color: var(--bad); display: grid; place-items: center; font-weight: 800; font-size: 20px; }
+.impact-list { background: var(--amber-soft); color: var(--amber); border-radius: 10px; padding: 10px 14px 10px 30px; margin: 14px 0; font-size: 14px; }
+.editor-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+.editor-main, .editor-side { display: grid; gap: 16px; }
+.editor-grid h2 { font-size: 17px; margin: 0 0 12px; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.image-strip { list-style: none; display: flex; flex-wrap: wrap; gap: 10px; padding: 0; margin: 0 0 10px; }
+.image-tile { position: relative; width: 120px; height: 120px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); background: var(--surface-2); }
+.image-tile img { width: 100%; height: 100%; object-fit: cover; }
+.cover-badge { position: absolute; top: 6px; left: 6px; background: var(--ink); color: var(--surface); font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 4px; }
+.tile-remove { position: absolute; top: 6px; right: 6px; width: 24px; height: 24px; border-radius: 99px; border: 0; background: rgb(0 0 0 / .65); color: #fff; cursor: pointer; }
+.tile-cover { position: absolute; bottom: 6px; left: 6px; right: 6px; border: 0; border-radius: 6px; background: rgb(255 255 255 / .9); font-size: 11px; cursor: pointer; }
+.drop-zone { display: grid; place-items: center; height: 72px; border: 2px dashed var(--line); border-radius: 10px; color: var(--accent); font-weight: 600; cursor: pointer; }
+.drop-zone:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.option-values-edit { margin: 8px 0; display: grid; gap: 8px; }
+.variant-table { width: 100%; }
+.variant-table input { width: 100%; max-width: 120px; }
+.status-choice { display: flex; gap: 8px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; cursor: pointer; }
+.status-choice:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.meter { height: 6px; border-radius: 99px; background: var(--surface-2); border: 1px solid var(--line); overflow: hidden; margin: 6px 0 10px; }
+.meter span { display: block; height: 100%; background: var(--ok); width: 0; }
+.readiness li { padding: 3px 0; font-size: 14px; }
+.readiness li.ok span:first-child { color: var(--ok); }
+.readiness li.todo { color: var(--bad); }
+.preview-img { aspect-ratio: 4 / 3; border-radius: 10px; background: var(--surface-2); overflow: hidden; }
+.preview-img img { width: 100%; height: 100%; object-fit: cover; }
+.vortex-product-photo.seller-photo { object-fit: cover; }
+@media (max-width: 1100px) {
+  .msg-center { grid-template-columns: 280px minmax(0, 1fr); }
+  .msg-context { grid-column: 1 / -1; }
+}
+@media (max-width: 760px) {
+  .msg-center, .editor-grid { grid-template-columns: 1fr; }
+  .grid-3 { grid-template-columns: 1fr; }
+  .chat-msg { max-width: 92%; }
+  .seller-toolbar .msg-search { width: 100%; }
+}
+.option-values-edit ul { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: 0; }
+.option-values-edit .row { display: flex; gap: 8px; align-items: center; }
+.option-values-edit .row input { max-width: 260px; }
+.chip button { border: 0; background: none; padding: 0 2px; cursor: pointer; color: inherit; }
+.variant-table tbody th { text-transform: none; letter-spacing: 0; font-size: 14px; }
+.seller-card-img svg { width: 100%; height: 100%; }

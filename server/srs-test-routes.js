@@ -1,6 +1,8 @@
 // SRS TST-03 / TST-04 / ORD-01: per-user test controls for the legacy memory API.
 // Signed-in callers act on their own data only, so parallel tests and other users are untouched.
 // Like every /api/test route, these return 404 when the server runs in production (src/test-hooks/guard.js).
+const { adjustStock } = require('./stock.cjs');
+
 module.exports = function registerSrsTestRoutes(api, { db, auth, fail, FLOW, setStatus, placeOrder, cartView, lineId, COUPONS }) {
   const TEST_ADDRESS = { phone: '9876543210', line1: '1 Test Street', line2: '', city: 'Austin', country: 'US', state: 'Texas', zip: '73301' };
 
@@ -77,12 +79,13 @@ module.exports = function registerSrsTestRoutes(api, { db, auth, fail, FLOW, set
     const mine = db.orders.filter(o => o.username === user);
     for (const o of mine) {
       if (['Cancelled', 'Delivered'].includes(o.status)) continue;
-      for (const i of o.items) { const p = db.products.find(x => x.id === i.productId); if (p) p.stock += i.qty; }
+      for (const i of o.items) adjustStock(db.products.find(x => x.id === i.productId), i.variant, i.qty);
     }
     db.orders = db.orders.filter(o => o.username !== user);
     db.carts[user] = { items: [], coupon: null, shipping: 'standard', saved: [] };
     db.wishlists[user] = [];
     if (db.clocks) delete db.clocks[user];
+    delete db.disruptions[user]; delete db.loginFailures[user]; delete db.loginLocks[user];
     db.couponUses = Object.fromEntries(Object.entries(db.couponUses || {}).filter(([k]) => !k.startsWith(`${user}:`)));
     db.mailbox = db.mailbox.filter(m => m.to !== email);
     db.helpfulVotes = Object.fromEntries(Object.entries(db.helpfulVotes).filter(([k]) => !k.endsWith(`:${user}`)));

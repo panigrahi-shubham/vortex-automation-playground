@@ -11,7 +11,7 @@ export function productCard(p) {
   const stock = p.stock === 0 ? `<span class="stock-out" data-testid="stock-status">${t("Out of stock")}</span>`
     : p.stock <= 5 ? `<span class="stock-low" data-testid="stock-status">${t("Only {count} left", { count: p.stock })}</span>` : `<span class="small muted" data-testid="stock-status">${t("In stock")}</span>`;
   const action = p.stock === 0 ? `<button class="btn sm" disabled data-testid="add-to-cart" aria-label="${t("{name} is out of stock", { name: esc(p.name) })}">${t("Sold out")}</button>`
-    : p.variants ? `<a class="btn sm secondary" href="/product/${p.id}" data-testid="choose-options" aria-label="${t("Choose options for {name}", { name: esc(p.name) })}">${t("Options")}</a>`
+    : p.variants || p.options ? `<a class="btn sm secondary" href="/product/${p.id}" data-testid="choose-options" aria-label="${t("Choose options for {name}", { name: esc(p.name) })}">${t("Options")}</a>`
     : `<button class="btn sm" data-add="${p.id}" data-testid="add-to-cart" aria-label="${t("Add {name} to cart", { name: esc(p.name) })}">${t("Add to cart")}</button>`;
   return `<article class="product-card" data-testid="product-card" data-product-id="${p.id}" aria-label="${esc(p.name)}">
     <div class="thumb"><a href="/product/${p.id}" tabindex="-1" aria-hidden="true">${productImage(p)}</a>

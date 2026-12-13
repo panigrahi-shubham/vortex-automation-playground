@@ -1,6 +1,6 @@
 # SRS Phase 2 — implementation report
 
-Phase 2 of the Vortex Automation Playground SRS ("a realistic store") is implemented for **legacy memory mode** (`SHOPLAB_STORAGE=legacy`). The PostgreSQL API (`/api/v2`) is unchanged except where noted. Phase 1 is described in [SRS_PHASE1_IMPLEMENTATION.md](SRS_PHASE1_IMPLEMENTATION.md). Phases 3 and 4 are not started.
+Phase 2 of the Vortex Automation Playground SRS ("a realistic store") is implemented for **legacy memory mode** (`SHOPLAB_STORAGE=legacy`). The PostgreSQL API (`/api/v2`) is unchanged except where noted. Phase 1 is described in [SRS_PHASE1_IMPLEMENTATION.md](SRS_PHASE1_IMPLEMENTATION.md). Phase 3 is described in [SRS_PHASE3_IMPLEMENTATION.md](SRS_PHASE3_IMPLEMENTATION.md); phase 4 is not started.
 
 Verified on 12 Dec 2026 (local, legacy memory mode, Chromium):
 
@@ -37,7 +37,7 @@ Verified on 12 Dec 2026 (local, legacy memory mode, Chromium):
 | ORD-04 | Done (memory mode) | "Return items" for 30 days after delivery, with a reason. Returns go Requested → Approved → Refunded (or Rejected) through `PATCH /api/admin/returns/:id` or `POST /api/test/returns/:id/advance`; refunds and emails at each step. No admin UI for returns yet (API only). |
 | TST-05 | Done | Controllable clock: header `x-vortex-clock: <ISO date>` per request, or a per-user clock with `POST /api/test/clock` (`now` or `advanceDays`) and `DELETE /api/test/clock`. Used by return windows and tracking. Ignored in production. |
 | TST-06 | Done | New seeded bugs BUG-09 (`BOOKS15` discounts the whole cart) and BUG-10 (partial-cancellation refunds leave out tax), in `BUGS.md` with `test.fail()` tests in `tests/bugs/seeded-bugs.spec.ts`. |
-| TST-08 | Done | `docs/api/openapi.practice.v0.2.json`: 35 operations added in phases 1-2, each with its SRS ids (`x-srs`); test controls marked `x-test-control`. `tests/api/openapi-practice.api.spec.ts` checks the document, that every operation is routed, and a few response shapes. |
+| TST-08 | Done | `docs/api/openapi.practice.v0.2.json` (now `openapi.practice.v0.3.json`, which adds phase 3): 35 operations added in phases 1-2, each with its SRS ids (`x-srs`); test controls marked `x-test-control`. `tests/api/openapi-practice.api.spec.ts` checks the document, that every operation is routed, and a few response shapes. |
 | NFR-01 | Not measured | No Lighthouse or performance run was possible here. The facets call is a second request per shop load. |
 | NFR-03 | Done (scoped) | axe WCAG 2.1 AA checks on the new UI: dashboard, address book, saved cards, cart with saved items, payment methods, guest account form, order page with tracking, "also bought" row. |
 | NFR-04 | Done | Bottom tab bar on screens up to 640 px (Shop, Search, Cart with count, Orders, Account) with the current tab marked; no horizontal scroll at 360 px on the new pages. |

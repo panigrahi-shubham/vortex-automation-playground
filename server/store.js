@@ -60,8 +60,17 @@ function seedProducts() {
       id++;
     }
   }
-  return list.concat(extendedProducts(CATEGORIES, id)); // SRS CAT-01: ids 41-208
+  // SRS SEL-03: every product belongs to a seller account
+  return list.concat(extendedProducts(CATEGORIES, id)).map(p => ({ ...p, sellerId: sellerFor(p.category) })); // SRS CAT-01: ids 41-208
 }
+
+// SRS SEL-03: seller accounts. Electronics belong to seller_user, Sports to seller_two, the rest to vortex_retail.
+const SELLERS = {
+  vortex_retail: { name: 'Vortex Retail', initials: 'VR' },
+  seller_user: { name: 'Keyhaus Store', initials: 'KH' },
+  seller_two: { name: 'Trailhead Sports', initials: 'TS' }
+};
+const sellerFor = category => (category === 'Electronics' ? 'seller_user' : category === 'Sports' ? 'seller_two' : 'vortex_retail');
 
 function seedUsers() {
   const base = (username, extra = {}) => ({
@@ -83,7 +92,12 @@ function seedUsers() {
     slow_user: base('slow_user', { delay: 3000 }),
     problem_user: base('problem_user', { bug: true }),
     mfa_user: base('mfa_user', { mfa: true }),
-    admin_user: base('admin_user', { role: 'admin', name: 'Admin User' })
+    admin_user: base('admin_user', { role: 'admin', name: 'Admin User' }),
+    // SRS SEL-01..03 and MSG-02
+    seller_user: base('seller_user', { role: 'seller', name: 'Keyhaus Store' }),
+    seller_two: base('seller_two', { role: 'seller', name: 'Trailhead Sports' }),
+    vortex_retail: base('vortex_retail', { role: 'seller', name: 'Vortex Retail' }),
+    support_user: base('support_user', { role: 'support', name: 'Priya from support' })
   };
 }
 
@@ -156,11 +170,19 @@ function reset() {
   db.idempotency = {};   // `${username}:${Idempotency-Key}` -> order id (PAY-05)
   db.clocks = {};        // username -> clock offset in ms (TST-05)
   db.couponUses = {};    // `${username}:${code}` -> order id (CART-04 single-use coupons)
+  db.hiddenProducts = []; // SRS SEL-01/02: seller drafts and Trash, kept out of the public catalog
+  db.uploads = {};       // upload id -> { owner, name, mime, size, buf } (product images, message attachments)
+  db.threads = [];       // SRS MSG-02 message center
+  db.disruptions = {};   // SRS DIS-01: username -> { loginRateLimit }
+  db.loginFailures = {}; // SRS DIS-01: username -> [failure times]
+  db.loginLocks = {};    // SRS DIS-01: username -> locked until (ms)
   db.chaos = { ...DEFAULT_CHAOS };
   db.nextOrder = 100001;
   db.nextProduct = db.products.length + 1;
   db.nextReview = 1000;
   db.nextMail = 1;
+  db.nextThread = 1;
+  db.nextMessage = 1;
   recomputeRatings();
 }
 function recomputeRatings() {
@@ -172,4 +194,4 @@ function recomputeRatings() {
 }
 reset();
 
-module.exports = { db, reset, recomputeRatings, CATEGORIES, COUPONS, SHIPPING, COUNTRIES, DEFAULT_CHAOS };
+module.exports = { db, reset, recomputeRatings, SELLERS, CATEGORIES, COUPONS, SHIPPING, COUNTRIES, DEFAULT_CHAOS };

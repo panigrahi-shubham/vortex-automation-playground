@@ -32,7 +32,7 @@ export async function cart(el, { isCurrent }) {
             <a class="img" href="/product/${i.productId}" tabindex="-1" aria-hidden="true">${productImage({ id: i.productId, name: i.name, category: i.category, sku: '' })}</a>
             <div>
               <a href="/product/${i.productId}" data-testid="cart-item-name"><strong>${esc(i.name)}</strong></a>
-              ${i.variant ? `<div class="small muted" data-testid="cart-item-variant">${t("Size")} ${esc(i.variant.size)} · ${esc(i.variant.color)}</div>` : ''}
+              ${i.variant ? `<div class="small muted" data-testid="cart-item-variant">${i.variant.option ? esc(i.variant.option) : `${t("Size")} ${esc(i.variant.size)} · ${esc(i.variant.color)}`}</div>` : ''}
               <div class="small muted"><span data-testid="cart-item-price">${money(i.price)}</span> ${t("each")}</div>
               <div class="row" style="margin-top:8px">
                 <div class="qty"><button type="button" data-dec aria-label="${t("Decrease quantity of {name}", { name: esc(i.name) })}" data-testid="qty-decrease" ${i.qty <= 1 ? 'disabled' : ''}>−</button><input type="number" min="1" max="10" value="${i.qty}" aria-label="${t("Quantity of {name}", { name: esc(i.name) })}" data-testid="qty-input"><button type="button" data-inc aria-label="${t("Increase quantity of {name}", { name: esc(i.name) })}" data-testid="qty-increase" ${i.qty >= 10 ? 'disabled' : ''}>+</button></div>
@@ -81,7 +81,7 @@ export async function cart(el, { isCurrent }) {
         <a class="img" href="/product/${i.productId}" tabindex="-1" aria-hidden="true">${productImage({ id: i.productId, name: i.name, category: i.category, sku: '' })}</a>
         <div>
           <a href="/product/${i.productId}" data-testid="saved-item-name"><strong>${esc(i.name)}</strong></a>
-          ${i.variant ? `<div class="small muted">${t("Size")} ${esc(i.variant.size)} · ${esc(i.variant.color)}</div>` : ''}
+          ${i.variant ? `<div class="small muted">${i.variant.option ? esc(i.variant.option) : `${t("Size")} ${esc(i.variant.size)} · ${esc(i.variant.color)}`}</div>` : ''}
           <div class="small muted"><span data-testid="saved-item-price">${money(i.price)}</span> · ${t("Qty")} ${i.qty}${i.stock < 1 ? ` · <span class="stock-out" data-testid="saved-item-stock">${t("Out of stock")}</span>` : ''}</div>
           <div class="row" style="margin-top:8px">
             <button class="btn secondary sm" data-move aria-label="${t("Move {name} to cart", { name: esc(i.name) })}" data-testid="move-to-cart" ${i.stock < 1 ? 'disabled' : ''}>${t("Move to cart")}</button>

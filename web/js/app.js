@@ -1,4 +1,4 @@
-import { $, $$, state, store, api, esc, navigate, isAuthed, isAdmin, setAuth, refreshCounts, toast, ApiError, loadRuntime, isDatabaseMode, runtime, busy } from './core.js';
+import { $, $$, state, store, api, esc, navigate, isAuthed, isAdmin, setAuth, refreshCounts, refreshUnread, toast, ApiError, loadRuntime, isDatabaseMode, runtime, busy } from './core.js';
 import { language, setLanguage, t } from './locale.js';
 
 /* ---------------- store / practice mode (SRS MODE-01..06) ---------------- */
@@ -49,7 +49,10 @@ const routes = [
   [/^\/business(?:\/(seller|travel|finance|learning))?$/, 'business', 'render'],
   [/^\/marketplace(?:\/(products|catalog|enquiries|files))?$/, 'marketplace', 'render'],
   [/^\/lab(?:\/([\w-]+))?$/, 'lab', 'render'], [/^\/mailbox$/, 'mailbox', 'render'], [/^\/docs$/, 'docs', 'render'],
-  [/^\/practice$/, 'practice', 'render'], [/^\/showroom$/, 'showroom', 'render']
+  [/^\/practice$/, 'practice', 'render'], [/^\/showroom$/, 'showroom', 'render'],
+  // SRS MSG-02 and SEL-01..03 (legacy memory mode)
+  [/^\/messages(?:\/(THR-\d+))?$/, 'messages', 'render'],
+  [/^\/seller(?:\/(new|products\/(\d+)))?$/, 'seller', 'render']
 ];
 
 let renderId = 0;
@@ -130,6 +133,8 @@ function renderHeader() {
       <a role="menuitem" href="/account" data-testid="menu-account">My account</a>
       <a role="menuitem" href="/practice" data-testid="vortex-menu-practice" data-practice-only>Practice workspace</a>
       <a role="menuitem" href="/orders" data-testid="menu-orders">My orders</a>
+      ${isDatabaseMode() ? '' : '<a role="menuitem" href="/messages" data-testid="menu-messages">Messages <span class="badge unread-badge" data-testid="messages-unread-count" hidden>0</span></a>'}
+      ${!isDatabaseMode() && state.user && state.user.role === 'seller' ? '<a role="menuitem" href="/seller" data-testid="menu-seller">Seller dashboard</a>' : ''}
       <a role="menuitem" href="/wishlist" data-testid="menu-wishlist">Wishlist</a>
       ${isAdmin() ? '<a role="menuitem" href="/admin" data-testid="menu-admin">Admin console</a>' : ''}
       <button role="menuitem" type="button" data-testid="menu-mode-toggle">Switch mode</button>
@@ -154,7 +159,7 @@ async function logout() {
   toast('You have been signed out', 'info');
   navigate('/login');
 }
-document.addEventListener('auth-changed', () => { renderHeader(); refreshCounts(); connectEvents(); });
+document.addEventListener('auth-changed', () => { renderHeader(); refreshCounts(); refreshUnread(); connectEvents(); });
 
 $('#hamburger').onclick = () => {
   const nav = $('#main-nav'); const open = !nav.classList.contains('open');
@@ -316,7 +321,7 @@ function connectEvents() {
     }
     catch { /* 401 handled by api() */ }
   }
-  renderHeader(); refreshCounts(); connectEvents(); cookieBanner();
+  renderHeader(); refreshCounts(); refreshUnread(); connectEvents(); cookieBanner();
   if (isDatabaseMode()) {
     const { refreshPracticeBanner } = await import('./views/practice.js');
     refreshPracticeBanner();

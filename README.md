@@ -49,6 +49,18 @@ The legacy suite is pinned to memory mode by `playwright.config.ts`. Stop anothe
 - `/business` provides a private seller workspace, simulated business travel and finance, and a learning academy. See [business portal workflows and setup](docs/BUSINESS_PORTAL.md).
 - `/marketplace` connects separate buyer and seller accounts through published listings, quote requests and seller replies. See the [marketplace walkthrough, API and Playwright setup](docs/MARKETPLACE.md).
 
+### SRS phases 1–3 (legacy memory mode)
+
+The storefront is being brought in line with the playground SRS in phases. Phases 1–3 are implemented for **legacy memory mode** (`SHOPLAB_STORAGE=legacy`); the PostgreSQL API (`/api/v2`) has only part of Phase 1 and none of Phases 2–3.
+
+- **Phase 1 — Store and Practice split:** `?mode=store` / `?mode=practice`, test cards, order timeline, inbox messages, per-user test controls. See [the Phase 1 report](docs/SRS_PHASE1_IMPLEMENTATION.md).
+- **Phase 2 — a realistic store:** 208 products in 8 categories, facets and search suggestions, save for later, price-change notices, more payment methods, guest checkout, account dashboard, tracking, partial cancellation and returns, a test clock. See [the Phase 2 report](docs/SRS_PHASE2_IMPLEMENTATION.md).
+- **Phase 3 — sellers, messages and disruptions:** see [the Phase 3 report](docs/SRS_PHASE3_IMPLEMENTATION.md).
+  - `/seller` — seller dashboard. Sellers add products with images, price, compare-at price, cost, SKU and one option with per-value price and stock, save them as draft or publish them, and delete them to a 30-day Trash with Undo. Deleting asks you to type the SKU. A seller can only change their own products (`403 not_owner` otherwise).
+  - `/messages` — message center for buyer ↔ seller and buyer ↔ support conversations, with order context, unread counts (badge in the user menu) and image attachments (PNG, JPG or WebP up to 5 MB). Start one from **Contact seller** on a product page or **Get help** on an order.
+  - Login rate limit disruption (DIS-01): off by default. In Practice mode, turn it on per user from the Practice page or `PUT /api/me/disruptions {"loginRateLimit": true}`, for one browser session with `?disrupt=login-rate-limit` (`?disrupt=off` clears it), or for one request with the header `x-vortex-disrupt: login-rate-limit`. Then 5 failed sign-ins in 10 minutes pause sign-in for 5 minutes; the 6th attempt returns `429` with `Retry-After` and `retryAt`. Store mode (`x-vortex-mode: store`) always turns it off.
+- The API added by these phases is described in [docs/api/openapi.practice.v0.3.json](docs/api/openapi.practice.v0.3.json).
+
 The route-by-route implementation and reference-design gaps are tracked in [docs/PAGE_DESIGN_INVENTORY.md](docs/PAGE_DESIGN_INVENTORY.md). A route or reference image is not evidence of visual parity.
 
 ## Legacy demo accounts
@@ -63,6 +75,10 @@ These accounts exist in **legacy memory mode**, not in the PostgreSQL catalog se
 | `problem_user` | Seeded defects enabled |
 | `mfa_user` | Email OTP through the legacy test inbox |
 | `admin_user` | Legacy admin console |
+| `seller_user` | Seller "Keyhaus Store": owns the Electronics products; uses `/seller` |
+| `seller_two` | Seller "Trailhead Sports": owns the Sports products |
+| `vortex_retail` | Seller "Vortex Retail": owns every other category |
+| `support_user` | Support agent "Priya from support": answers support conversations in `/messages` |
 
 PostgreSQL authenticator MFA is different from legacy email OTP. PostgreSQL recovery codes are available only through the protected development sink when `ORVILO_TEST_KEY` is configured; no production email delivery is implemented.
 
@@ -90,5 +106,7 @@ Database integration and browser smoke tests require a dedicated development dat
 - [Historical baseline validation — 29 October 2026](docs/BASELINE_VALIDATION.md)
 - [Chronological migration history](MIGRATION.md)
 - [Legacy seeded-defect answer key](BUGS.md)
+- SRS implementation reports: [phase 1](docs/SRS_PHASE1_IMPLEMENTATION.md), [phase 2](docs/SRS_PHASE2_IMPLEMENTATION.md), [phase 3](docs/SRS_PHASE3_IMPLEMENTATION.md)
+- [API contracts](docs/api/README.md)
 
 The live production deployment passed a customer journey and browser/API checks on 30 October 2026; see [deployment status](docs/DEPLOYMENT_STATUS.md). The historical baseline is not a fresh guarantee for every feature. Production password recovery is unavailable, and legacy test controls are disabled. Scoped fixtures and resets, durable event processing, additional commerce workflows and full design verification remain future work; see the [roadmap](docs/ROADMAP.md).

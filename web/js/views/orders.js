@@ -1,4 +1,4 @@
-import { $, $$, api, esc, money, toast, state, requireAuth, setTitle, fmtDate, confirmDialog, navigate, refreshCounts, ApiError, isDatabaseMode, openModal } from '../core.js';
+import { $, $$, api, esc, money, toast, state, requireAuth, setTitle, fmtDate, confirmDialog, navigate, refreshCounts, ApiError, isDatabaseMode, openModal, variantText } from '../core.js';
 
 const STATUSES = ['Placed', 'Processing', 'Shipped', 'Delivered', 'Cancelled'];
 const badge = s => `<span class="badge status-${s}" data-testid="order-status">${s}</span>`;
@@ -68,12 +68,13 @@ export async function detail(el, { params, isCurrent }) {
           <button class="btn secondary sm" id="buy-again" data-testid="buy-again">Buy again</button>
           ${cancellable && memory && unitsLeft > 1 ? '<button class="btn secondary sm" id="cancel-items" data-testid="cancel-items">Cancel items</button>' : ''}
           ${memory && returns && returns.eligible ? '<button class="btn secondary sm" id="return-items" data-testid="return-items">Return items</button>' : ''}
+          ${memory ? `<a class="btn secondary sm" href="/messages?new=support&order=${encodeURIComponent(o.id)}" data-testid="order-get-help">Get help</a>` : ''}
           ${cancellable ? '<button class="btn danger sm" id="cancel" data-testid="cancel-order">Cancel order</button>' : ''}</div></div>
       ${memory && returns && returns.returnBy && o.status === 'Delivered' ? `<p class="small muted" data-testid="return-window">${returns.eligible ? `Returns are free until ${fmtDate(returns.returnBy)}.` : `The return window closed on ${fmtDate(returns.returnBy)}.`}</p>` : ''}
       <div class="cart-layout">
         <div class="stack">
           <section class="card" aria-label="Items"><h2>Items</h2><div class="table-wrap"><table data-testid="order-items"><thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Total</th></tr></thead>
-            <tbody>${o.items.map(i => `<tr data-testid="order-item"><td><a href="/product/${i.productId}">${esc(i.name)}</a>${i.variant ? `<div class="small muted">${esc(i.variant.size)} / ${esc(i.variant.color)}</div>` : ''}</td><td class="num">${i.qty}${i.cancelledQty ? `<div class="small muted" data-testid="item-cancelled">${i.cancelledQty} cancelled</div>` : ''}${i.returnedQty ? `<div class="small muted" data-testid="item-returned">${i.returnedQty} returned</div>` : ''}</td><td class="num">${money(i.price)}</td><td class="num">${money(i.lineTotal)}</td></tr>`).join('')}</tbody></table></div></section>
+            <tbody>${o.items.map(i => `<tr data-testid="order-item"><td><a href="/product/${i.productId}">${esc(i.name)}</a>${i.variant ? `<div class="small muted">${esc(variantText(i.variant))}</div>` : ''}</td><td class="num">${i.qty}${i.cancelledQty ? `<div class="small muted" data-testid="item-cancelled">${i.cancelledQty} cancelled</div>` : ''}${i.returnedQty ? `<div class="small muted" data-testid="item-returned">${i.returnedQty} returned</div>` : ''}</td><td class="num">${money(i.price)}</td><td class="num">${money(i.lineTotal)}</td></tr>`).join('')}</tbody></table></div></section>
           <section class="card grid-2" aria-label="Shipping and payment">
             <div data-testid="order-address"><h3>Ship to</h3>${esc(o.address.fullName)}<br>${esc(o.address.line1)}${o.address.line2 ? `, ${esc(o.address.line2)}` : ''}<br>${esc(o.address.city)}, ${esc(o.address.state)} ${esc(o.address.zip)}<br>${esc(o.address.country)} · ${esc(o.address.phone)}</div>
             <div data-testid="order-payment"><h3>Payment</h3>${pay.last4 ? `${esc(pay.brand)} ending in ${esc(pay.last4)}` : `${esc(pay.brand || 'Payment')}${pay.account ? ` · ${esc(pay.account)}` : pay.upiId ? ` · ${esc(pay.upiId)}` : ''}`}<h3 style="margin-top:14px">Delivery</h3>${esc(o.shippingMethod)}</div>

@@ -3,12 +3,12 @@ import { join } from 'node:path';
 import { test, expect, ShopApi } from '../support/fixtures';
 
 /**
- * SRS TST-08: docs/api/openapi.practice.v0.2.json documents the phase 1-2 additions to the in-memory API.
+ * SRS TST-08: docs/api/openapi.practice.v0.3.json documents the phase 1-3 additions to the in-memory API.
  * These checks keep the document and the server in step: every documented operation must be routed,
  * every $ref must resolve, and every operation must name the SRS requirement it serves.
  */
 type Operation = { operationId: string; 'x-srs'?: string[]; responses: Record<string, unknown> };
-const spec = JSON.parse(readFileSync(join(__dirname, '../../docs/api/openapi.practice.v0.2.json'), 'utf8'));
+const spec = JSON.parse(readFileSync(join(__dirname, '../../docs/api/openapi.practice.v0.3.json'), 'utf8'));
 const METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const;
 const operations = Object.entries(spec.paths as Record<string, Record<string, Operation>>)
   .flatMap(([path, item]) => METHODS.filter(m => item[m]).map(method => ({ path, method, op: item[method] })));

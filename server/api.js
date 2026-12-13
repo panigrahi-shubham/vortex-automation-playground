@@ -1,8 +1,9 @@
 const express = require('express');
 const crypto = require('crypto');
-const { db, reset, recomputeRatings, CATEGORIES, COUPONS, SHIPPING, COUNTRIES, DEFAULT_CHAOS } = require('./store');
+const { db, reset, recomputeRatings, SELLERS, CATEGORIES, COUPONS, SHIPPING, COUNTRIES, DEFAULT_CHAOS } = require('./store');
 
 const api = express.Router();
+const { unitPrice, stockOf, adjustStock } = require('./stock.cjs');
 const { guard, productionLocked } = require('../src/test-hooks/guard');
 api.use(guard);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -92,13 +93,50 @@ api.post('/register', (req, res) => {
   res.status(201).json(publicUser(db.users[u]));
 });
 
+/* ---------- SRS DIS-01: login rate limit (a Practice-mode disruption, off unless switched on) ---------- */
+// On for a sign-in attempt when the account has it switched on (PUT /api/me/disruptions) or the request sends
+// x-vortex-disrupt: login-rate-limit (the SPA sends it for ?disrupt=login-rate-limit). Never in Store mode.
+const RATE_WINDOW_MS = 10 * 60e3, RATE_LOCK_MS = 5 * 60e3, RATE_MAX_FAILURES = 5;
+const DISRUPTIONS = [{ id: 'login-rate-limit', key: 'loginRateLimit', name: 'Login rate limit', description: '5 failed sign-ins within 10 minutes lock sign-in for that account for 5 minutes (HTTP 429 with a retry time).' }];
+const disruptHeader = req => String(req.get('x-vortex-disrupt') || '').split(',').map(s => s.trim().toLowerCase());
+const loginRateLimitOn = (req, key) => req.get('x-vortex-mode') !== 'store' && (disruptHeader(req).includes('login-rate-limit') || !!(db.disruptions[key] && db.disruptions[key].loginRateLimit));
+function rateLimited(res, key, now) {
+  const until = db.loginLocks[key];
+  if (!until || until <= now) return false;
+  const secs = Math.ceil((until - now) / 1000), mins = Math.ceil(secs / 60);
+  res.set('Retry-After', String(secs));
+  fail(res, 429, `Too many failed sign-in attempts. Try again in ${mins} minute${mins === 1 ? '' : 's'}`, { code: 'login_rate_limited', retryAfterSeconds: secs, retryAt: new Date(until).toISOString() });
+  return true;
+}
+function countFailure(key, now) {
+  const recent = (db.loginFailures[key] || []).filter(t => now - t < RATE_WINDOW_MS);
+  recent.push(now);
+  if (recent.length >= RATE_MAX_FAILURES) { db.loginLocks[key] = now + RATE_LOCK_MS; db.loginFailures[key] = []; return 0; }
+  db.loginFailures[key] = recent;
+  return RATE_MAX_FAILURES - recent.length;
+}
+api.get('/me/disruptions', auth, (req, res) => res.json({ settings: { loginRateLimit: !!(db.disruptions[req.user.username] || {}).loginRateLimit }, available: DISRUPTIONS }));
+api.put('/me/disruptions', auth, (req, res) => {
+  const b = req.body || {};
+  if (b.loginRateLimit !== undefined && typeof b.loginRateLimit !== 'boolean') return fail(res, 422, 'loginRateLimit must be true or false');
+  const next = { ...(db.disruptions[req.user.username] || {}), ...(b.loginRateLimit !== undefined ? { loginRateLimit: b.loginRateLimit } : {}) };
+  db.disruptions[req.user.username] = next;
+  if (!next.loginRateLimit) { delete db.loginFailures[req.user.username]; delete db.loginLocks[req.user.username]; }
+  res.json({ settings: { loginRateLimit: !!next.loginRateLimit }, available: DISRUPTIONS });
+});
+
 api.post('/login', async (req, res) => {
   const { username, password, remember } = req.body || {};
   if (!username || !password) return fail(res, 422, 'Username and password are required');
   const key = String(username).toLowerCase();
   const user = db.users[key] || Object.values(db.users).find(u => u.email === key);
+  const limitKey = user ? user.username : key;
+  const limited = loginRateLimitOn(req, limitKey);
+  const now = limited ? orderRoutes.nowOf(req) : 0;
+  if (limited && rateLimited(res, limitKey, now)) return;
   if (user && user.locked) return fail(res, 423, 'This account is locked');
   if (!user || user.password !== password) {
+    if (limited) return fail(res, 401, 'Invalid username or password', { attemptsLeft: countFailure(limitKey, now) });
     if (user) {
       user.failedAttempts++;
       if (user.failedAttempts >= 5) { user.locked = true; return fail(res, 423, 'Too many failed attempts. This account is locked'); }
@@ -106,6 +144,7 @@ api.post('/login', async (req, res) => {
     return fail(res, 401, 'Invalid username or password');
   }
   user.failedAttempts = 0;
+  delete db.loginFailures[user.username]; delete db.loginLocks[user.username];
   if (user.delay) await sleep(user.delay);
   if (user.mfa) {
     const mfaToken = crypto.randomUUID();
@@ -399,17 +438,18 @@ const cartOf = u => {
   return c;
 };
 const emptyCart = u => ({ items: [], coupon: null, shipping: 'standard', saved: (db.carts[u] && db.carts[u].saved) || [] });
-const lineId = (productId, variant) => [productId, variant && variant.size, variant && variant.color].filter(Boolean).join('-');
+const lineId = (productId, variant) => [productId, variant && variant.size, variant && variant.color, variant && variant.option && String(variant.option).toLowerCase().replace(/[^a-z0-9]+/g, '_')].filter(Boolean).join('-');
 
 function cartView(req) {
   const cart = cartOf(req.user.username);
   const priceChanges = [];
   const items = cart.items.map(i => {
     const p = db.products.find(x => x.id === i.productId) || {};
-    if (i.priceAtAdd === undefined) i.priceAtAdd = p.price;
+    const price = unitPrice(p, i.variant);
+    if (i.priceAtAdd === undefined) i.priceAtAdd = price;
     // SRS CART-02: the price moved since the item was added and the shopper has not confirmed it yet
-    if (p.price !== i.priceAtAdd) priceChanges.push({ lineId: i.lineId, productId: i.productId, name: p.name, oldPrice: i.priceAtAdd, newPrice: p.price });
-    return { lineId: i.lineId, productId: i.productId, name: p.name, category: p.category, price: p.price, qty: i.qty, variant: i.variant || null, stock: p.stock, lineTotal: r2(p.price * i.qty) };
+    if (price !== i.priceAtAdd) priceChanges.push({ lineId: i.lineId, productId: i.productId, name: p.name, oldPrice: i.priceAtAdd, newPrice: price });
+    return { lineId: i.lineId, productId: i.productId, name: p.name, category: p.category, price, qty: i.qty, variant: i.variant || null, stock: stockOf(p, i.variant), lineTotal: r2(price * i.qty) };
   });
   const subtotal = r2(items.reduce((s, i) => s + i.lineTotal, 0));
   let discount = 0, couponError = null, freeShip = false;
@@ -436,7 +476,7 @@ function cartView(req) {
     priceChanges,
     saved: cart.saved.map(i => {
       const p = db.products.find(x => x.id === i.productId) || {};
-      return { lineId: i.lineId, productId: i.productId, name: p.name, category: p.category, price: p.price, qty: i.qty, variant: i.variant || null, stock: p.stock, savedAt: i.savedAt };
+      return { lineId: i.lineId, productId: i.productId, name: p.name, category: p.category, price: p.price && unitPrice(p, i.variant), qty: i.qty, variant: i.variant || null, stock: p.stock && stockOf(p, i.variant), savedAt: i.savedAt };
     })
   };
 }
@@ -453,15 +493,20 @@ api.post('/cart', auth, (req, res) => {
     if (!variant || !p.variants.size.includes(variant.size)) return fail(res, 422, 'Please select a size', { fields: { size: 'Please select a size' } });
     if (!p.variants.color.includes(variant.color)) return fail(res, 422, 'Please select a colour', { fields: { color: 'Please select a colour' } });
     variant = { size: variant.size, color: variant.color };
+  } else if (p.options) { // SRS SEL-01: seller option values
+    const label = p.options.name.toLowerCase();
+    if (!variant || !p.options.values.some(v => v.value === variant.option)) return fail(res, 422, `Please choose a ${label}`, { fields: { option: `Please choose a ${label}` } });
+    variant = { option: variant.option };
   } else variant = null;
-  if (p.stock < 1) return fail(res, 409, 'Out of stock');
+  const stock = stockOf(p, variant);
+  if (stock < 1) return fail(res, 409, 'Out of stock');
   const cart = cartOf(req.user.username);
   const id = lineId(p.id, variant);
   const line = cart.items.find(i => i.lineId === id);
   const newQty = (line ? line.qty : 0) + qty;
-  if (newQty > p.stock) return fail(res, 409, `Only ${p.stock} left in stock`);
+  if (newQty > stock) return fail(res, 409, `Only ${stock} left in stock`);
   if (newQty > 10) return fail(res, 422, 'Maximum 10 per item');
-  if (line) line.qty = newQty; else cart.items.push({ lineId: id, productId: p.id, qty, variant, priceAtAdd: p.price });
+  if (line) line.qty = newQty; else cart.items.push({ lineId: id, productId: p.id, qty, variant, priceAtAdd: unitPrice(p, variant) });
   res.status(201).json(cartView(req));
 });
 /* ---------- SRS CART-01: save for later ---------- */
@@ -479,10 +524,10 @@ api.post('/cart/saved/:lineId/move-to-cart', auth, (req, res) => {
   const saved = cart.saved.find(i => i.lineId === req.params.lineId);
   if (!saved) return fail(res, 404, 'Item not in saved for later');
   const p = db.products.find(x => x.id === saved.productId);
-  if (!p || p.stock < 1) return fail(res, 409, 'This item is out of stock', { code: 'out_of_stock' });
+  if (!p || stockOf(p, saved.variant) < 1) return fail(res, 409, 'This item is out of stock', { code: 'out_of_stock' });
   const line = cart.items.find(i => i.lineId === saved.lineId);
-  const qty = Math.min((line ? line.qty : 0) + saved.qty, 10, p.stock);
-  if (line) line.qty = qty; else cart.items.push({ lineId: saved.lineId, productId: saved.productId, qty, variant: saved.variant, priceAtAdd: p.price });
+  const qty = Math.min((line ? line.qty : 0) + saved.qty, 10, stockOf(p, saved.variant));
+  if (line) line.qty = qty; else cart.items.push({ lineId: saved.lineId, productId: saved.productId, qty, variant: saved.variant, priceAtAdd: unitPrice(p, saved.variant) });
   cart.saved = cart.saved.filter(i => i !== saved);
   res.json(cartView(req));
 });
@@ -496,7 +541,7 @@ api.delete('/cart/saved/:lineId', auth, (req, res) => {
 /* ---------- SRS CART-02: confirm changed prices ---------- */
 api.post('/cart/price-changes/ack', auth, (req, res) => {
   const cart = cartOf(req.user.username);
-  for (const i of cart.items) { const p = db.products.find(x => x.id === i.productId); if (p) i.priceAtAdd = p.price; }
+  for (const i of cart.items) { const p = db.products.find(x => x.id === i.productId); if (p) i.priceAtAdd = unitPrice(p, i.variant); }
   res.json(cartView(req));
 });
 // NOTE: must be registered before DELETE /cart/:lineId or 'coupon' is treated as a line id
@@ -509,7 +554,7 @@ api.patch('/cart/:lineId', auth, (req, res) => {
   const p = db.products.find(x => x.id === line.productId);
   if (!bug(req)) { // BUG-06: no quantity validation in bug mode
     if (!Number.isInteger(qty) || qty < 1 || qty > 10) return fail(res, 422, 'Quantity must be between 1 and 10');
-    if (qty > p.stock) return fail(res, 409, `Only ${p.stock} left in stock`);
+    if (qty > stockOf(p, line.variant)) return fail(res, 409, `Only ${stockOf(p, line.variant)} left in stock`);
   }
   line.qty = qty;
   res.json(cartView(req));
@@ -601,9 +646,9 @@ function placeOrder(req, address, card, pay = { method: 'card' }) {
   const view = cartView(req);
   for (const i of view.items) {
     const p = db.products.find(x => x.id === i.productId);
-    if (p.stock < i.qty) return { error: [409, `Only ${p.stock} left of ${p.name}`] };
+    if (stockOf(p, i.variant) < i.qty) return { error: [409, `Only ${stockOf(p, i.variant)} left of ${p.name}`] };
   }
-  for (const i of view.items) db.products.find(x => x.id === i.productId).stock -= i.qty;
+  for (const i of view.items) adjustStock(db.products.find(x => x.id === i.productId), i.variant, -i.qty);
   const total = bug(req) ? r2(view.subtotal - view.discount + view.shipping + view.tax * 2) : view.total; // BUG-03
   const now = new Date().toISOString();
   const order = {
@@ -730,7 +775,7 @@ api.get('/orders/:id', auth, (req, res) => { const o = myOrder(req, res); if (o)
 api.post('/orders/:id/cancel', auth, (req, res) => {
   const o = myOrder(req, res); if (!o) return;
   if (!['Placed', 'Processing'].includes(o.status)) return fail(res, 409, `Order cannot be cancelled once ${o.status.toLowerCase()}`);
-  for (const i of o.items) { const p = db.products.find(x => x.id === i.productId); if (p) p.stock += i.qty - (i.cancelledQty || 0); }
+  for (const i of o.items) adjustStock(db.products.find(x => x.id === i.productId), i.variant, i.qty - (i.cancelledQty || 0));
   setStatus(o, 'Cancelled');
   res.json(o);
 });
@@ -772,7 +817,7 @@ api.post('/admin/products', auth, admin, (req, res) => {
   const f = validateProduct(b);
   if (Object.keys(f).length) return fail(res, 422, 'Validation failed', { fields: f });
   const id = db.nextProduct++;
-  const p = { id, sku: `SL-${b.category.slice(0, 3).toUpperCase()}-${String(id).padStart(3, '0')}`, name: b.name.trim(), category: b.category, price: r2(b.price), stock: b.stock, rating: 0, reviewCount: 0, description: b.description || `${b.name.trim()} - added by an admin.`, createdAt: new Date().toISOString(), onSale: false, variants: null };
+  const p = { id, sku: `SL-${b.category.slice(0, 3).toUpperCase()}-${String(id).padStart(3, '0')}`, name: b.name.trim(), category: b.category, price: r2(b.price), stock: b.stock, rating: 0, reviewCount: 0, description: b.description || `${b.name.trim()} - added by an admin.`, createdAt: new Date().toISOString(), onSale: false, variants: null, sellerId: 'vortex_retail' };
   db.products.push(p);
   res.status(201).json(p);
 });
@@ -831,12 +876,14 @@ api.get('/test/mailbox', (req, res) => {
 api.delete('/test/mailbox', (req, res) => { db.mailbox = []; res.json({ ok: true }); });
 require('./srs-test-routes')(api, { db, auth, fail, FLOW, setStatus, placeOrder, cartView, lineId, COUPONS });
 orderRoutes = require('./srs-order-routes')(api, { db, auth, admin, fail, sendMail, emit, productionLocked, bug });
+const sellerRoutes = require('./srs-seller-routes')(api, { db, auth, fail, SELLERS, CATEGORIES, sendMail, recomputeRatings, nowOf: req => orderRoutes.nowOf(req) });
+require('./srs-message-routes')(api, { db, auth, fail, SELLERS, sellers: sellerRoutes });
 accountRoutes = require('./srs-account-routes')(api, { db, auth, fail, issueSession, publicUser, sendMail, COUNTRIES, EMAIL_RE, strongPassword, luhn });
 
 api.use((req, res) => fail(res, 404, `No route for ${req.method} /api${req.path}`));
 // JSON error handler (bad JSON body, payload too large, etc.)
 api.use((err, req, res, next) => {
-  if (err.type === 'entity.too.large') return fail(res, 413, 'File too large (max 1 MB)');
+  if (err.type === 'entity.too.large') return fail(res, 413, `File too large (max ${Math.round((err.limit || 1048576) / 1048576)} MB)`);
   if (err.type === 'entity.parse.failed') return fail(res, 400, 'Malformed JSON body');
   console.error(err);
   fail(res, 500, 'Internal server error');

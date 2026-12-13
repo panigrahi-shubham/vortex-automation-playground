@@ -8,8 +8,16 @@ export const USERS = {
   slow: 'slow_user',
   problem: 'problem_user',
   mfa: 'mfa_user',
-  admin: 'admin_user'
+  admin: 'admin_user',
+  // SRS Phase 3: seller and support accounts
+  seller: 'seller_user',
+  sellerTwo: 'seller_two',
+  retail: 'vortex_retail',
+  support: 'support_user'
 } as const;
+
+/** A 1×1 PNG for upload tests (SRS SEL-01, MSG-02). */
+export const PNG_1PX = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
 export const PRODUCTS = {
   earbuds: { id: 1, name: 'Wireless Earbuds', price: 59.99, category: 'Electronics' },

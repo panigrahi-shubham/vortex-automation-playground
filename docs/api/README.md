@@ -3,7 +3,7 @@
 | File | API | Scope |
 | --- | --- | --- |
 | [`openapi.core.v0.1.json`](openapi.core.v0.1.json) | `/api/v2` (PostgreSQL) | Ten core operations, described below |
-| [`openapi.practice.v0.2.json`](openapi.practice.v0.2.json) | `/api` (in-memory practice API) | The 35 operations added by SRS phases 1 and 2. Each lists its SRS ids in `x-srs`; test controls are marked `x-test-control` and return 404 in production. `tests/api/openapi-practice.api.spec.ts` fails if a documented operation is not routed. |
+| [`openapi.practice.v0.3.json`](openapi.practice.v0.3.json) | `/api` (in-memory practice API) | The 58 operations added or changed by SRS phases 1 to 3 (phase 3: uploads, seller products, sellers, message center, disruptions and the DIS-01 `429` on `POST /login`). Each lists its SRS ids in `x-srs`; test controls are marked `x-test-control` and return 404 in production. `tests/api/openapi-practice.api.spec.ts` fails if a documented operation is not routed. |
 
 # Core PostgreSQL API contract
 

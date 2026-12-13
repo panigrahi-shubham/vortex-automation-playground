@@ -7,6 +7,8 @@ const RETURN_REASONS = ['Changed my mind', 'Arrived damaged', 'Wrong item sent',
 const RETURN_FLOW = ['Requested', 'Approved', 'Refunded'];
 const r2 = n => Math.round(n * 100) / 100;
 
+const { adjustStock } = require('./stock.cjs');
+
 module.exports = function registerOrderRoutes(api, { db, auth, admin, fail, sendMail, emit, productionLocked, bug }) {
   /* ---------- TST-05: the clock ---------- */
   // Order of precedence: the x-vortex-clock header, then the caller's own test clock, then real time.
@@ -100,7 +102,7 @@ module.exports = function registerOrderRoutes(api, { db, auth, admin, fail, send
     const items = [];
     for (const { line, qty } of r.picked) {
       line.cancelledQty = (line.cancelledQty || 0) + qty;
-      const p = db.products.find(x => x.id === line.productId); if (p) p.stock += qty;
+      adjustStock(db.products.find(x => x.id === line.productId), line.variant, qty);
       amount += (bug(req) ? line.price : unitRefund(o, line)) * qty; // BUG-10: bug mode refunds the price without tax
       items.push({ lineId: line.lineId, name: line.name, qty });
     }
@@ -165,7 +167,7 @@ module.exports = function registerOrderRoutes(api, { db, auth, admin, fail, send
       for (const it of ret.items) {
         const line = o.items.find(i => i.lineId === it.lineId);
         line.returnRequestedQty -= it.qty; line.returnedQty = (line.returnedQty || 0) + it.qty;
-        const p = db.products.find(x => x.id === line.productId); if (p) p.stock += it.qty;
+        adjustStock(db.products.find(x => x.id === line.productId), line.variant, it.qty);
       }
       addRefund(o, { id: `RF-${ret.id.slice(4)}`, type: 'return', returnId: ret.id, items: ret.items, amount: ret.amount, at: now });
     }

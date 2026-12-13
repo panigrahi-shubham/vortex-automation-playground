@@ -252,7 +252,7 @@ function review(body, { meta, cart, d }) {
       <div>${payText}</div></div>
     ${a.email ? `<div class="review-block" data-testid="review-email"><strong>${t("Confirmation email")}</strong><div>${esc(a.email)}</div></div>` : ''}
     <div class="review-block" data-testid="review-items"><strong>${t("Items")} (${cart.count})</strong>
-      ${cart.items.map(i => `<div class="spread small" style="padding:3px 0" data-testid="review-item"><span>${esc(i.name)}${i.variant ? ` (${esc(i.variant.size)}/${esc(i.variant.color)})` : ''} × ${i.qty}</span><span>${money(i.lineTotal)}</span></div>`).join('')}</div>
+      ${cart.items.map(i => `<div class="spread small" style="padding:3px 0" data-testid="review-item"><span>${esc(i.name)}${i.variant ? ` (${esc(i.variant.option || `${i.variant.size}/${i.variant.color}`)})` : ''} × ${i.qty}</span><span>${money(i.lineTotal)}</span></div>`).join('')}</div>
     <form id="place-form" novalidate style="margin-top:14px">
       <div class="field" data-field="terms"><label class="check"><input type="checkbox" name="terms" data-testid="accept-terms"> ${t("I agree to the")} <a href="/terms" target="_blank" rel="noopener" data-testid="terms-link">${t("terms of sale ↗")}</a></label><p class="field-error" data-testid="terms-error"></p></div>
       <div class="spread"><a href="/checkout/payment" data-testid="back">${t("← Back")}</a><button class="btn" data-testid="place-order">${t("Place order")} · ${money(cart.total)}</button></div>
@@ -322,7 +322,7 @@ export async function complete(el, { params, isCurrent }) {
     <p>${t("Order")} <strong data-testid="order-id">${esc(o.id)}</strong> ${t("has been placed. Total charged:")} <strong data-testid="order-total">${money(o.total)}</strong></p>
     <div class="confirm-grid" data-testid="confirmation-details">
       <section class="card" data-testid="confirmation-items" aria-label="Items"><h2>Items</h2>
-        <ul class="confirm-items">${items.map(i => `<li data-testid="confirmation-item"><span>${esc(i.name)}${i.variant ? ` (${esc(i.variant.size)}/${esc(i.variant.color)})` : ''} × ${i.qty}</span><span>${money(i.lineTotal ?? i.price * i.qty)}</span></li>`).join('')}</ul></section>
+        <ul class="confirm-items">${items.map(i => `<li data-testid="confirmation-item"><span>${esc(i.name)}${i.variant ? ` (${esc(i.variant.option || `${i.variant.size}/${i.variant.color}`)})` : ''} × ${i.qty}</span><span>${money(i.lineTotal ?? i.price * i.qty)}</span></li>`).join('')}</ul></section>
       <section class="card" data-testid="confirmation-address" aria-label="Delivery address"><h2>Delivery address</h2>
         <p><strong>${esc(ad.fullName)}</strong></p><p>${esc(ad.line1)}${ad.line2 ? `, ${esc(ad.line2)}` : ''}</p><p>${esc(ad.city)}${ad.state ? `, ${esc(ad.state)}` : ''} ${esc(ad.zip)}</p><p>${esc(ad.country)}</p></section>
       <section class="card" data-testid="confirmation-delivery" aria-label="Delivery estimate"><h2>Delivery</h2>
