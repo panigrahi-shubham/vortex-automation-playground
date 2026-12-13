@@ -55,17 +55,30 @@ export async function login(el, { query }) {
         <button class="btn block" type="submit" data-testid="login-btn">Sign in</button>
       </form>
       <p class="small" style="margin:16px 0 0;text-align:center">New here? <a href="/register?returnTo=${encodeURIComponent(safeReturn(query))}" data-testid="register-link">Create an account</a></p>
+      ${isDatabaseMode() ? '' : `<div class="guest-divider small muted" style="text-align:center;margin:14px 0 8px">or</div>
+      <button class="btn secondary block" type="button" id="guest-btn" data-testid="continue-as-guest">Continue as guest</button>
+      <p class="small muted" style="text-align:center;margin:8px 0 0">Check out without an account. You can create one after your order.</p>`}
     </div>
     ${isDatabaseMode() ? '' : `<details class="card small" style="margin-top:16px" data-testid="test-accounts">
       <summary style="cursor:pointer;font-weight:600">Test accounts (password <code>secret123</code>)</summary>
       <table style="margin-top:8px"><tbody>
-        ${[['standard_user', 'Happy path'], ['locked_user', '423 locked'], ['slow_user', '3 s login delay'], ['problem_user', 'Seeded bugs ON'], ['mfa_user', 'Email OTP (2FA)'], ['admin_user', 'Admin console']]
+        ${[['standard_user', 'Happy path'], ['locked_user', '423 locked'], ['slow_user', '3 s login delay'], ['problem_user', 'Seeded bugs ON'], ['mfa_user', 'Email OTP (2FA)'], ['admin_user', 'Admin console'], ['seller_user', 'Seller: Keyhaus Store'], ['seller_two', 'Seller: Trailhead Sports'], ['support_user', 'Support agent']]
           .map(([u, d]) => `<tr><td><code>${u}</code></td><td class="muted">${d}</td><td class="num"><button class="btn link sm" type="button" data-fill="${u}" data-testid="fill-${u}">Use</button></td></tr>`).join('')}
       </tbody></table>
     </details>`}</div>`;
   const form = $('#login-form', el);
   passwordToggle(form);
   $$('[data-fill]', el).forEach(b => (b.onclick = () => { form.username.value = b.dataset.fill; form.password.value = 'secret123'; form.password.focus(); }));
+  // SRS ACC-01: a guest session gets its own cart and checkout
+  const guestBtn = $('#guest-btn', el);
+  if (guestBtn) guestBtn.onclick = () => busy(guestBtn, async () => {
+    try {
+      const r = await api('/guest', { method: 'POST' });
+      setAuth(r.token, r.user);
+      toast('You are shopping as a guest.');
+      navigate(safeReturn(query), { replace: true });
+    } catch (err) { formAlert(form, err.message); }
+  }, 'Starting…');
   form.onsubmit = async e => {
     e.preventDefault();
     clearErrors(form);
@@ -85,7 +98,10 @@ export async function login(el, { query }) {
         toast(`Welcome back, ${r.user.name}!`);
         navigate(safeReturn(query), { replace: true });
       } catch (err) {
-        formAlert(form, err.message);
+        // SRS DIS-01: say when sign-in opens again, and how many tries are left before the lock
+        if (err.status === 429 && err.data.retryAt) formAlert(form, `${err.message} (at ${new Date(err.data.retryAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}).`);
+        else if (err.status === 401 && Number.isInteger(err.data.attemptsLeft)) formAlert(form, err.data.attemptsLeft ? `${err.message}. ${err.data.attemptsLeft} attempt${err.data.attemptsLeft === 1 ? '' : 's'} left before sign-in is paused for 5 minutes.` : `${err.message}. Sign-in is now paused for 5 minutes.`);
+        else formAlert(form, err.message);
         form.password.value = '';
       }
     }, 'Signing in…');

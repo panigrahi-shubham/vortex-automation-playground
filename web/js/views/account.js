@@ -1,4 +1,4 @@
-import { $, api, esc, state, requireAuth, setTitle, setAuth, field, showErrors, clearErrors, formAlert, busy, toast, fmtDate, isDatabaseMode } from '../core.js';
+import { $, $$, api, esc, state, requireAuth, setTitle, setAuth, field, showErrors, clearErrors, formAlert, busy, toast, fmtDate, isDatabaseMode, money, getMeta, confirmDialog } from '../core.js';
 import { avatarHtml } from '../app.js';
 import { strengthMeter } from './auth.js';
 
@@ -47,11 +47,16 @@ export async function render(el, { params, isCurrent }) {
   el.innerHTML = `<div class="page-head"><div class="row">${avatarHtml(me, 'lg')}<div><h1 style="margin:0" data-testid="account-name">${esc(me.name)}</h1>
       <p class="muted small" style="margin:0">@${esc(me.username)} · member since ${fmtDate(me.createdAt).split(',')[0]}</p></div></div></div>
     <nav role="tablist" aria-label="Account sections">
-      ${[['profile', 'Profile'], ['security', 'Password & security'], ['avatar', 'Profile photo'], ...(isDatabaseMode() ? [['settings', 'Settings']] : [])].map(([id, l]) => `<a role="tab" href="/account/${id}" aria-selected="${tab === id}" data-testid="account-tab-${id}">${l}</a>`).join('')}
+      ${[...(isDatabaseMode() ? [] : [['dashboard', 'Dashboard']]), ['profile', 'Profile'], ['security', 'Password & security'], ['avatar', 'Profile photo'], ...(isDatabaseMode() ? [['settings', 'Settings']] : [['addresses', 'Addresses'], ['cards', 'Saved cards']])].map(([id, l]) => `<a role="tab" href="/account/${id}" aria-selected="${tab === id}" data-testid="account-tab-${id}">${l}</a>`).join('')}
     </nav>
     <section class="card" style="max-width:560px" id="panel" role="tabpanel"></section>`;
   const panel = $('#panel', el);
   if (tab === 'settings' && isDatabaseMode()) return settings(panel, { isCurrent });
+  if (['dashboard', 'addresses', 'cards'].includes(tab)) {
+    if (isDatabaseMode()) { panel.textContent = 'This section needs the in-memory practice API.'; return; }
+    panel.style.maxWidth = '760px';
+    return ({ dashboard, addresses, cards })[tab](panel, { isCurrent });
+  }
   ({ profile, security, avatar })[tab](panel, me, el);
 }
 
@@ -175,3 +180,108 @@ function avatar(panel, me, el) {
 
 
 
+
+/* ================= SRS ACC-02: dashboard, addresses, saved cards (memory mode) ================= */
+async function dashboard(panel, { isCurrent }) {
+  const d = await api('/me/dashboard');
+  if (!isCurrent()) return;
+  const stat = (id, label, value) => `<div class="stat-tile" data-testid="stat-${id}"><span class="small muted">${label}</span><strong>${value}</strong></div>`;
+  panel.innerHTML = `<h2>Dashboard</h2>
+    ${d.user.guest ? '<p class="alert info small" data-testid="dashboard-guest">You are a guest. Create an account from your order confirmation page to keep your history.</p>' : ''}
+    <div class="stat-row" data-testid="dashboard-stats">
+      ${stat('orders', 'Orders', d.orders.count)}${stat('spent', 'Total spent', money(d.orders.spent))}
+      ${stat('addresses', 'Saved addresses', d.addresses)}${stat('cards', 'Saved cards', d.cards)}${stat('wishlist', 'Wishlist', d.wishlist)}
+    </div>
+    ${Object.keys(d.orders.byStatus).length ? `<p class="small" data-testid="dashboard-status-breakdown">${Object.entries(d.orders.byStatus).map(([k, v]) => `${esc(k)}: <strong>${v}</strong>`).join(' · ')}</p>` : ''}
+    <h3>Recent activity</h3>
+    ${d.recentActivity.length ? `<ol class="activity" data-testid="recent-activity">${d.recentActivity.map(a => `<li data-testid="activity-item" data-type="${esc(a.type)}"><a href="${esc(a.link)}">${esc(a.text)}</a> <span class="small muted">${fmtDate(a.at)}</span></li>`).join('')}</ol>`
+      : '<p class="muted" data-testid="no-activity">No activity yet. Your orders and reviews will show up here.</p>'}`;
+}
+
+async function addresses(panel, { isCurrent }) {
+  const [meta, initial] = await Promise.all([getMeta(), api('/me/addresses')]);
+  if (!isCurrent()) return;
+  let list = initial, editing = null;
+  const form = a => {
+    const country = meta.countries.find(c => c.code === a.country);
+    return `<form id="address-book-form" novalidate data-testid="address-book-form" class="card" style="margin-top:14px">
+      <div data-form-alert hidden role="alert"></div>
+      <h3>${a.id ? 'Edit address' : 'Add an address'}</h3>
+      <div class="grid-2">
+        ${field({ name: 'label', label: 'Label', value: a.label || 'Home', testid: 'addr-label' })}
+        ${field({ name: 'fullName', label: 'Full name', value: a.fullName, testid: 'addr-fullName', attrs: 'autocomplete="name"' })}
+      </div>
+      ${field({ name: 'line1', label: 'Address line 1', value: a.line1, testid: 'addr-line1' })}
+      ${field({ name: 'line2', label: 'Address line 2 (optional)', value: a.line2, testid: 'addr-line2' })}
+      <div class="grid-2">
+        ${field({ name: 'city', label: 'City', value: a.city, testid: 'addr-city' })}
+        ${field({ name: 'phone', label: 'Phone', type: 'tel', value: a.phone, testid: 'addr-phone', attrs: 'inputmode="numeric" maxlength="10"' })}
+        ${field({ name: 'country', label: 'Country', value: a.country, testid: 'addr-country', options: [['', 'Select a country'], ...meta.countries.map(c => [c.code, c.name])] })}
+        ${field({ name: 'state', label: 'State / region', value: a.state, testid: 'addr-state', options: [['', 'Select a state'], ...(country ? country.states : [])] })}
+        ${field({ name: 'zip', label: 'Postal code', value: a.zip, testid: 'addr-zip' })}
+      </div>
+      <label class="check" style="margin-bottom:12px"><input type="checkbox" name="isDefault" ${a.isDefault ? 'checked' : ''} data-testid="addr-default"> Use as my default address</label>
+      <div class="row"><button class="btn" data-testid="save-address">Save address</button><button type="button" class="btn link" id="cancel-address" data-testid="cancel-address">Cancel</button></div>
+    </form>`;
+  };
+  const draw = () => {
+    panel.innerHTML = `<div class="spread"><h2>Addresses</h2>${editing ? '' : `<button class="btn secondary sm" id="add-address" data-testid="add-address" ${list.length >= 5 ? 'disabled' : ''}>Add address</button>`}</div>
+      ${list.length ? `<ul class="address-book" data-testid="address-list">${list.map(a => `<li class="card" data-testid="address-card" data-address-id="${esc(a.id)}">
+        <div class="spread"><strong data-testid="address-label">${esc(a.label)}</strong>${a.isDefault ? '<span class="badge ok" data-testid="address-default">Default</span>' : ''}</div>
+        <p class="small">${esc(a.fullName)} · ${esc(a.phone)}<br>${esc(a.line1)}${a.line2 ? `, ${esc(a.line2)}` : ''}<br>${esc(a.city)}, ${esc(a.state)} ${esc(a.zip)} · ${esc(a.country)}</p>
+        <div class="row"><button class="btn link sm" data-edit aria-label="Edit ${esc(a.label)} address" data-testid="edit-address">Edit</button>
+          ${a.isDefault ? '' : `<button class="btn link sm" data-default aria-label="Make ${esc(a.label)} the default address" data-testid="make-default">Make default</button>`}
+          <button class="btn link sm" data-delete aria-label="Delete ${esc(a.label)} address" data-testid="delete-address">Delete</button></div>
+      </li>`).join('')}</ul>` : `<p class="muted" data-testid="no-addresses">No saved addresses yet.</p>`}
+      ${list.length >= 5 ? '<p class="small muted" data-testid="address-limit">You can save up to 5 addresses.</p>' : ''}
+      ${editing ? form(editing) : ''}`;
+    const add = $('#add-address', panel);
+    if (add) add.onclick = () => { editing = { label: 'Home', fullName: state.user ? state.user.name : '', country: '' }; draw(); };
+    $$('[data-testid=address-card]', panel).forEach(card => {
+      const a = list.find(x => x.id === card.dataset.addressId);
+      $('[data-edit]', card).onclick = () => { editing = { ...a }; draw(); };
+      const def = $('[data-default]', card);
+      if (def) def.onclick = async () => { await api(`/me/addresses/${a.id}`, { method: 'PUT', body: { isDefault: true } }); list = await api('/me/addresses'); toast('Default address updated'); draw(); };
+      $('[data-delete]', card).onclick = async () => {
+        if (!(await confirmDialog({ title: 'Delete this address?', message: `${a.label}: ${a.line1}, ${a.city}`, confirmText: 'Delete', danger: true }))) return;
+        await api(`/me/addresses/${a.id}`, { method: 'DELETE' }); list = await api('/me/addresses'); toast('Address deleted'); draw();
+      };
+    });
+    const f = $('#address-book-form', panel);
+    if (!f) return;
+    f.country.onchange = () => {
+      const c = meta.countries.find(x => x.code === f.country.value);
+      f.state.innerHTML = '<option value="">Select a state</option>' + (c ? c.states.map(st => `<option>${esc(st)}</option>`).join('') : '');
+    };
+    $('#cancel-address', panel).onclick = () => { editing = null; draw(); };
+    f.onsubmit = async e => {
+      e.preventDefault(); clearErrors(f);
+      const body = Object.fromEntries(['label', 'fullName', 'line1', 'line2', 'city', 'phone', 'country', 'state', 'zip'].map(k => [k, f[k].value.trim()]));
+      body.isDefault = f.isDefault.checked;
+      try {
+        await api(editing.id ? `/me/addresses/${editing.id}` : '/me/addresses', { method: editing.id ? 'PUT' : 'POST', body });
+        toast(editing.id ? 'Address updated' : 'Address saved');
+        editing = null; list = await api('/me/addresses'); draw();
+      } catch (err) { if (err.fields) showErrors(f, err.fields); formAlert(f, err.message); }
+    };
+  };
+  draw();
+}
+
+async function cards(panel, { isCurrent }) {
+  let list = await api('/me/cards');
+  if (!isCurrent()) return;
+  const draw = () => {
+    panel.innerHTML = `<h2>Saved cards</h2>
+      <p class="small muted">Only the card brand, last 4 digits and expiry are stored. Card numbers and CVVs are never kept.</p>
+      ${list.length ? `<ul class="saved-cards" data-testid="card-list">${list.map(c => `<li class="card spread" data-testid="saved-card" data-card-id="${esc(c.id)}">
+        <span><strong data-testid="saved-card-brand">${esc(c.brand)}</strong> ending in <strong data-testid="saved-card-last4">${esc(c.last4)}</strong> · expires ${esc(c.expiry)}</span>
+        <button class="btn link sm" data-remove aria-label="Remove ${esc(c.brand)} ending in ${esc(c.last4)}" data-testid="remove-card">Remove</button></li>`).join('')}</ul>`
+        : '<p class="muted" data-testid="no-cards">No saved cards. Tick "Save this card" at checkout to add one.</p>'}`;
+    $$('[data-testid=saved-card]', panel).forEach(row => ($('[data-remove]', row).onclick = async () => {
+      await api(`/me/cards/${row.dataset.cardId}`, { method: 'DELETE' });
+      list = await api('/me/cards'); toast('Card removed'); draw();
+    }));
+  };
+  draw();
+}

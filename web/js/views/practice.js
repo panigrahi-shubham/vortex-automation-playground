@@ -28,6 +28,7 @@ export async function render(el, { isCurrent = () => true } = {}) {
   if (!isDatabaseMode()) {
     el.innerHTML =
       '<section class="card"><h1>Practice workspace</h1><p>Your personal workspace is available with the PostgreSQL store. In local memory mode, use the existing chaos controls and seeded bug exercises.</p><a class="btn" href="/lab">Explore the UI Lab →</a></section>';
+    if (isAuthed()) await disruptionsCard(el, isCurrent);
     return;
   }
   if (!isAuthed()) {
@@ -97,4 +98,24 @@ export async function refreshPracticeBanner() {
   } catch {
     banner.hidden = true;
   }
+}
+
+/* SRS DIS-01: per-account disruptions (legacy memory mode). Off by default and never applied in Store mode. */
+async function disruptionsCard(el, isCurrent) {
+  const data = await api('/me/disruptions', { quiet: true });
+  if (!isCurrent()) return;
+  const section = document.createElement('section');
+  section.className = 'card';
+  section.dataset.testid = 'disruptions';
+  section.innerHTML = `<h2>Disruptions</h2>
+    <p class="muted">Real sites push back on automation. Switch a disruption on for your account, or for one browser tab with a URL flag such as <code>?disrupt=login-rate-limit</code> (<code>?disrupt=off</code> clears it). Disruptions never apply in Store mode.</p>
+    ${data.available.map(d => `<label class="check"><input type="checkbox" data-key="${d.key}" ${data.settings[d.key] ? 'checked' : ''} data-testid="disruption-${d.id}"> <span><strong>${d.name}</strong> · ${d.description}</span></label>`).join('')}
+    <p class="small muted" role="status" data-testid="disruptions-status"></p>`;
+  el.append(section);
+  $$('[data-key]', section).forEach(box => (box.onchange = async () => {
+    try {
+      const r = await api('/me/disruptions', { method: 'PUT', body: { [box.dataset.key]: box.checked } });
+      $('[data-testid=disruptions-status]', section).textContent = r.settings[box.dataset.key] ? 'On for your account.' : 'Off for your account.';
+    } catch (err) { box.checked = !box.checked; toast(err.message, 'error'); }
+  }));
 }

@@ -14,8 +14,11 @@ app.use(express.json({ limit: '200kb' }));
 // SHOPLAB_STORAGE=legacy lets the original suite run against memory even when DATABASE_URL is present.
 const legacyRequested = process.env.SHOPLAB_STORAGE === 'legacy';
 const hasDatabase = !!process.env.DATABASE_URL;
-// A public production release must run on PostgreSQL; never serve the seeded memory demo instead.
-const configError = !production ? null : legacyRequested ? 'Legacy memory storage is not permitted in production' : !hasDatabase ? 'DATABASE_URL is required in production' : null;
+// A public production release must run on PostgreSQL unless the operator explicitly opts in to serving
+// the seeded memory demo (VORTEX_PUBLIC_MEMORY_DEMO=1 together with SHOPLAB_STORAGE=legacy). Test controls
+// stay disabled in production either way (see test-hooks/guard.js).
+const memoryDemoAllowed = process.env.VORTEX_PUBLIC_MEMORY_DEMO === '1';
+const configError = !production ? null : legacyRequested ? (memoryDemoAllowed ? null : 'Legacy memory storage is not permitted in production') : !hasDatabase ? 'DATABASE_URL is required in production' : null;
 const storage = configError ? 'unavailable' : legacyRequested || !hasDatabase ? 'memory' : 'postgres';
 const database = storage === 'postgres' ? require('../dist/db/client').prisma : null;
 
@@ -68,8 +71,9 @@ if (configError) {
     app.use('/api/v2', (_req, res) => res.status(404).json({ error: 'Not found' }));
   }
 
-  // The legacy in-memory API is a development/reference surface; production exposes only /api/v2.
-  if (production) app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
+  // The legacy in-memory API is a development/reference surface; production exposes only /api/v2,
+  // unless the operator opted in to the public memory demo above.
+  if (production && storage !== 'memory') app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
   else {
     app.use('/api/business', require('../server/business-routes.cjs').businessRoutes({ auth: require('./auth/sessions').auth }));
     app.use('/api', require('../server/api'));

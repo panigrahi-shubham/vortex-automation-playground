@@ -283,6 +283,89 @@
       </ul>
     </section>
 
+    <section class="guide-section" aria-labelledby="automation-reference-title" data-testid="guide-automation-reference">
+      <h2 id="automation-reference-title">Automation reference: modes, test values and test controls</h2>
+      <h3>Store and Practice modes</h3>
+      <p>Practice mode (default) shows UI Lab, 3D Studio, Business, Test Inbox, API testing and the Chaos panel. Store mode hides them so the site looks like a normal shop. Every tester page still opens by URL in both modes.</p>
+      <ul>
+        <li>Switch with the footer button or the account menu, or open any page with <code>?mode=store</code> or <code>?mode=practice</code>.</li>
+        <li>Tests can set <code>localStorage['vortex.mode']</code> to <code>store</code> or <code>practice</code> before the page loads.</li>
+        <li><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd> opens the Chaos panel in either mode. <kbd>Ctrl</kbd>+<kbd>K</kbd> opens search.</li>
+        <li><code>localStorage['shoplab.cookies']</code> still suppresses the cookie banner.</li>
+      </ul>
+      <h3>Test cards</h3>
+      <p>Use any future expiry date, any 3-digit CVV and any name.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th scope="col">Card number</th><th scope="col">Result</th></tr></thead>
+        <tbody>
+          <tr><td><code>4242 4242 4242 4242</code></td><td>Success</td></tr>
+          <tr><td><code>4000 0000 0000 0002</code></td><td>Declined</td></tr>
+          <tr><td><code>4000 0000 0000 9995</code></td><td>Insufficient funds</td></tr>
+          <tr><td><code>4000 0000 0000 0069</code></td><td>Expired card</td></tr>
+          <tr><td><code>4000 0027 6000 3184</code> or <code>4000 0000 0000 3220</code></td><td>3-D Secure challenge (code 123456)</td></tr>
+          <tr><td><code>4000 0000 0000 0119</code></td><td>Network timeout: HTTP 504 after 10 seconds, no order</td></tr>
+        </tbody>
+      </table></div>
+      <h3>Coupons</h3>
+      <div class="table-wrap"><table>
+        <thead><tr><th scope="col">Code</th><th scope="col">Effect</th></tr></thead>
+        <tbody>
+          <tr><td><code>SAVE10</code></td><td>10% off (1% when seeded bugs are on, BUG-05)</td></tr>
+          <tr><td><code>FLAT50</code></td><td>$50 off orders over $200</td></tr>
+          <tr><td><code>FREESHIP</code></td><td>Free shipping</td></tr>
+          <tr><td><code>EXPIRED20</code></td><td>Always rejected as expired</td></tr>
+          <tr><td><code>MIN50</code></td><td>10% off when the subtotal is at least $50</td></tr>
+          <tr><td><code>ONCE5</code></td><td>$5 off, once per account (used up when an order is placed)</td></tr>
+          <tr><td><code>BOOKS15</code></td><td>15% off Books items only; needs a book in the cart (whole cart when seeded bugs are on, BUG-09)</td></tr>
+        </tbody>
+      </table></div>
+      <h3>Checkout and orders</h3>
+      <ul>
+        <li>Send an <code>Idempotency-Key</code> header with <code>POST /api/checkout</code>. Repeating the key returns the first order with status 200 and <code>Idempotent-Replayed: true</code>.</li>
+        <li>Orders move Placed → Processing → Shipped → Delivered every 15 seconds by default (Chaos panel setting). Each step emails the Test Inbox.</li>
+        <li>Payment methods: card, Vortex Pay wallet (<code>declined@vortexpay.test</code> is declined), UPI (Indian addresses only; IDs starting <code>fail@</code> are declined) and cash on delivery (orders up to $500).</li>
+        <li>Guest checkout: <strong>Continue as guest</strong> on the sign-in page, or <code>POST /api/guest</code>. Guests give an email at the address step and can create an account on the confirmation page.</li>
+        <li>Shipped orders get a carrier and tracking number. Placed and Processing orders can cancel some items; Delivered orders can be returned for 30 days (Requested → Approved → Refunded).</li>
+      </ul>
+      <h3>Per-user test controls (legacy memory mode, not available in production)</h3>
+      <p>Each call needs your bearer token and changes only your own data, so parallel tests do not collide.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th scope="col">Endpoint</th><th scope="col">What it does</th></tr></thead>
+        <tbody>
+          <tr><td><code>POST /api/test/seed</code></td><td>Body <code>{ cart: [{ productId, qty }], coupon, orders: [{ status, items: [{ productId, qty }] }] }</code>. Builds a cart and orders already in a given status.</td></tr>
+          <tr><td><code>POST /api/test/orders/:id/advance</code></td><td>Body <code>{ status }</code> (optional). Moves your order forward without waiting.</td></tr>
+          <tr><td><code>POST /api/test/reset-me</code></td><td>Clears your cart, wishlist, orders, inbox messages and votes.</td></tr>
+          <tr><td><code>POST /api/products/:id/reviews/:reviewId/helpful</code></td><td>Marks a review helpful, once per user.</td></tr>
+          <tr><td><code>POST /api/test/cart/:lineId/reprice</code></td><td>Body <code>{ oldPrice }</code>. Pretends a line in your cart was added at another price, so the cart shows the price-change notice.</td></tr>
+          <tr><td><code>POST /api/test/returns/:id/advance</code></td><td>Moves your return to its next status (or the <code>status</code> you send).</td></tr>
+          <tr><td><code>GET / POST / DELETE /api/test/clock</code></td><td>Your own clock: <code>{ now }</code> or <code>{ advanceDays }</code>. It affects return windows and parcel tracking. For one request, send the header <code>x-vortex-clock: &lt;ISO date&gt;</code> instead.</td></tr>
+        </tbody>
+      </table></div>
+      <h3>Sellers, messages and support (legacy memory mode)</h3>
+      <p>Password for every account below: <code>secret123</code>.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th scope="col">Account</th><th scope="col">Role</th></tr></thead>
+        <tbody>
+          <tr><td><code>seller_user</code></td><td>Seller "Keyhaus Store" (Electronics products)</td></tr>
+          <tr><td><code>seller_two</code></td><td>Seller "Trailhead Sports" (Sports products)</td></tr>
+          <tr><td><code>vortex_retail</code></td><td>Seller "Vortex Retail" (all other categories)</td></tr>
+          <tr><td><code>support_user</code></td><td>Support agent; sees every support conversation</td></tr>
+        </tbody>
+      </table></div>
+      <ul>
+        <li><a href="/seller"><code>/seller</code></a>: add a product (images, price, SKU, one option with per-value price and stock), save as draft or publish. Published products show in the shop straight away.</li>
+        <li>Delete asks for the SKU, moves the product to Trash and offers Undo; Trash keeps it for 30 days. Editing another seller's product returns <code>403</code> with code <code>not_owner</code>.</li>
+        <li><a href="/messages"><code>/messages</code></a>: <strong>Contact seller</strong> on a product page or <strong>Get help</strong> on an order starts a conversation. Attach PNG, JPG or WebP images up to 5 MB (<code>POST /api/uploads?name=</code> with the raw file). The user menu shows the unread count.</li>
+      </ul>
+      <h3>Disruptions (Practice mode only, off by default)</h3>
+      <ul>
+        <li>Login rate limit: 5 failed sign-ins in 10 minutes pause sign-in for that user for 5 minutes. The 6th attempt returns <code>429</code> with a <code>Retry-After</code> header and <code>retryAt</code>.</li>
+        <li>Turn it on for your account on the <a href="/practice">Practice page</a> or with <code>PUT /api/me/disruptions</code> body <code>{ "loginRateLimit": true }</code>; for this browser tab with <code>?disrupt=login-rate-limit</code> (<code>?disrupt=off</code> clears it); or for one request with the header <code>x-vortex-disrupt: login-rate-limit</code>.</li>
+        <li>Store mode turns every disruption off: the site sends <code>x-vortex-mode: store</code>.</li>
+      </ul>
+      <h3>Selectors policy</h3>
+      <p>Every interactive element has an accessible role and name and a kebab-case <code>data-testid</code>. Existing test IDs, routes and API paths are never renamed or removed.</p>
+    </section>
     <section class="guide-section" aria-labelledby="checklist-title">
       <h2 id="checklist-title">Manual results checklist</h2>
       <p class="guide-intro">Use these local checkboxes only after recording evidence elsewhere. They are not saved, submitted, or treated as deployment certification.</p>

@@ -11,9 +11,17 @@
   <link rel="stylesheet" href="/css/business.css">
   <link rel="stylesheet" href="/css/marketplace.css">
   <link rel="stylesheet" href="/css/practice-labs.css">
+  <link rel="stylesheet" href="/css/modes.css">
+  <link rel="stylesheet" href="/css/srs.css">
   <script>
     // apply theme before first paint (no flash) — stored per browser
     try { const t = localStorage.getItem('shoplab.theme'); if (t) document.documentElement.dataset.theme = t; } catch {}
+    // MODE-01/06: store or practice mode before first paint. ?mode= wins and is remembered.
+    try {
+      const q = new URLSearchParams(location.search).get('mode');
+      if (q === 'store' || q === 'practice') localStorage.setItem('vortex.mode', q);
+      document.documentElement.dataset.mode = localStorage.getItem('vortex.mode') === 'store' ? 'store' : 'practice';
+    } catch { document.documentElement.dataset.mode = 'practice'; }
   </script>
 </head>
 <body>
@@ -23,18 +31,33 @@
   <header class="site-header">
     <div class="header-inner">
       <button class="icon-btn hamburger btn-ghost-dark" id="hamburger" aria-label="Open menu" aria-expanded="false" aria-controls="main-nav" data-testid="hamburger">☰</button>
-      <a class="brand" href="/shop" data-testid="brand" aria-label="Vortex QA home"><span class="brand-mark" aria-hidden="true">V</span><span class="brand-copy"><span class="brand-name">VORTEX<span class="vortex-brand-qa"> QA</span></span><small>EXPLORE. INTERACT. TEST.</small></span></a>
+      <a class="brand" href="/shop" data-testid="brand" aria-label="Vortex QA home" data-store-label="Vortex home" data-practice-label="Vortex QA home"><span class="brand-mark" aria-hidden="true">V</span><span class="brand-copy"><span class="brand-name">VORTEX<span class="vortex-brand-qa" data-practice-only> QA</span></span><small><span data-practice-only>EXPLORE. INTERACT. TEST.</span><span data-store-only>EVERYDAY FINDS. DELIVERED.</span></small></span></a>
       <nav class="main-nav" id="main-nav" aria-label="Main" data-testid="main-nav">
         <a href="/shop" data-testid="nav-shop">Shop</a>
+        <div class="nav-categories" data-testid="nav-categories">
+          <button type="button" class="nav-categories-btn" id="nav-categories-btn" aria-haspopup="true" aria-expanded="false" aria-controls="nav-categories-menu" data-testid="nav-categories-btn">Categories <span aria-hidden="true">▾</span></button>
+          <div class="menu" id="nav-categories-menu" data-testid="nav-categories-menu">
+            <a href="/shop?category=Electronics">Electronics</a><a href="/shop?category=Books">Books</a><a href="/shop?category=Home">Home</a><a href="/shop?category=Toys">Toys</a><a href="/shop?category=Fashion">Fashion</a><a href="/shop?category=Sports">Sports</a><a href="/shop?category=Beauty">Beauty</a><a href="/shop?category=Garden">Garden</a>
+          </div>
+        </div>
+        <a href="/shop?onSale=true" data-testid="nav-deals">Deals</a>
         <a href="/orders" data-testid="nav-orders" data-auth>Orders</a>
         <a href="/admin" data-testid="nav-admin" data-admin hidden>Admin</a>
-        <a href="/lab" data-testid="nav-lab">UI Lab</a>
-        <a href="/showroom" data-testid="vortex-nav-showroom">3D Studio</a>
-        <a href="/business" data-testid="nav-business">Business</a>
-        <a href="/mailbox" data-testid="nav-mailbox" data-legacy-only>Test Inbox</a>
-        <a href="/docs" data-testid="nav-docs">API testing</a>
+        <span class="nav-group-label" data-practice-only data-testid="nav-practice-label" aria-hidden="true">Practice</span>
+        <a href="/lab" data-testid="nav-lab" data-practice-only>UI Lab</a>
+        <a href="/showroom" data-testid="vortex-nav-showroom" data-practice-only>3D Studio</a>
+        <a href="/business" data-testid="nav-business" data-practice-only>Business</a>
+        <a href="/mailbox" data-testid="nav-mailbox" data-legacy-only data-practice-only>Test Inbox</a>
+        <a href="/docs" data-testid="nav-docs" data-practice-only>API testing</a>
       </nav>
       <div class="header-actions">
+        <div class="vortex-language-options" data-testid="vortex-language-options" hidden>
+          <label for="vortex-language" class="sr-only">Language</label>
+          <select id="vortex-language" data-testid="vortex-language">
+            <option value="en" lang="en">English · USD</option>
+            <option value="hi" lang="hi">हिन्दी · USD</option>
+          </select>
+        </div>
         <button class="icon-link palette-btn" id="palette-btn" aria-label="Search (Ctrl+K)" data-testid="palette-open" title="Search (Ctrl+K)">⌕</button>
         <a class="icon-link" href="/wishlist" data-testid="nav-wishlist" aria-label="Wishlist">♡ <span class="count" id="wishlist-count" data-testid="wishlist-count">0</span></a>
         <a class="icon-link" href="/cart" data-testid="nav-cart" aria-label="Cart"><span class="vortex-bag-icon" aria-hidden="true"></span><span class="count" id="cart-count" data-testid="cart-badge">0</span></a>
@@ -43,24 +66,27 @@
     </div>
   </header>
 
-  <div class="wrap vortex-language-options" hidden>
-    <label for="vortex-language">Language</label>
-    <select id="vortex-language" data-testid="vortex-language">
-      <option value="en" lang="en">English</option>
-      <option value="hi" lang="hi">हिन्दी</option>
-    </select>
-  </div>
   <div class="vortex-practice-banner" id="vortex-practice-banner" data-testid="vortex-practice-banner" hidden>Personal practice workspace <a href="/practice">Manage defects and reset →</a></div>
   <main id="app" tabindex="-1" aria-live="polite"></main>
+  <!-- SRS NFR-04: bottom tab bar on small screens -->
+  <nav class="tab-bar" aria-label="Quick links" data-testid="tab-bar">
+    <a href="/shop" data-tab="shop"><span aria-hidden="true">⌂</span>Shop</a>
+    <a href="/shop?focus=search" data-tab="search"><span aria-hidden="true">⌕</span>Search</a>
+    <a href="/cart" data-tab="cart"><span aria-hidden="true">🛍</span>Cart <span class="tab-count" data-testid="tab-bar-cart-count" data-zero="true">0</span></a>
+    <a href="/orders" data-tab="orders"><span aria-hidden="true">☰</span>Orders</a>
+    <a href="/account/dashboard" data-tab="account"><span aria-hidden="true">◯</span>Account</a>
+  </nav>
 
   <footer class="site-footer">
     <div class="inner">
-      <span><strong>VORTEX QA</strong><span class="vortex-footer-note">A practice store for curious testers. All payments are simulated.</span></span>
+      <span><strong>VORTEX<span data-practice-only> QA</span></strong><span class="vortex-footer-note"><span data-practice-only>A practice store for curious testers. </span><span data-testid="simulated-notice">All payments are simulated.</span></span></span>
       <span class="row">
         <a href="/terms" target="_blank" rel="noopener" data-testid="footer-terms">Terms ↗</a>
         <a href="/docs">API testing</a>
         <a href="/pages/about.html" target="_self" data-testid="footer-about">About us</a>
+        <a href="/business" data-testid="footer-sell" data-store-only>Sell on Vortex</a>
         <a href="/pages/testing-guide.html" target="_self" data-testid="footer-testing-guide">Testing guide</a>
+        <button class="btn link sm" id="mode-toggle" data-testid="mode-toggle" type="button">Switch mode</button>
         <button class="btn link sm" id="theme-toggle" data-testid="theme-toggle" aria-label="Toggle dark mode">◐ Theme</button>
       </span>
     </div>
@@ -70,7 +96,7 @@
   <div id="overlay-root"></div>
 
   <details class="chaos card" id="chaos" data-testid="chaos-panel" data-legacy-only>
-    <summary><span>⚡ Chaos panel</span> <span class="chaos-dot" id="chaos-dot" data-testid="chaos-indicator"></span></summary>
+    <summary><span>⚡ Chaos panel</span> <span class="small muted chaos-hint">Ctrl+Shift+K</span> <span class="chaos-dot" id="chaos-dot" data-testid="chaos-indicator"></span></summary>
     <div class="inner">
       <p class="muted small">Global server settings. Affects every user — use <code>x-shoplab-*</code> headers for per-test chaos.</p>
       <div class="field"><label for="c-lat">Latency (ms)</label><input id="c-lat" type="number" min="0" max="10000" step="100" data-testid="chaos-latency"></div>

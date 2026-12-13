@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 /** Seed data that never changes between resets — safe to hard-code in tests. */
 export const PASSWORD = 'secret123';
 export const STRONG_PASSWORD = 'Playwright123';
@@ -8,8 +10,16 @@ export const USERS = {
   slow: 'slow_user',
   problem: 'problem_user',
   mfa: 'mfa_user',
-  admin: 'admin_user'
+  admin: 'admin_user',
+  // SRS Phase 3: seller and support accounts
+  seller: 'seller_user',
+  sellerTwo: 'seller_two',
+  retail: 'vortex_retail',
+  support: 'support_user'
 } as const;
+
+/** A 1×1 PNG for upload tests (SRS SEL-01, MSG-02). */
+export const PNG_1PX = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
 export const PRODUCTS = {
   earbuds: { id: 1, name: 'Wireless Earbuds', price: 59.99, category: 'Electronics' },
@@ -55,4 +65,4 @@ export const FREE_SHIPPING_OVER = 100;
 export const money = (text: string | null) => Number((text ?? '').replace(/[^0-9.-]/g, ''));
 export const round2 = (n: number) => Math.round(n * 100) / 100;
 /** Unique, valid username (3-20 chars, [a-z0-9_]) — safe for parallel workers. */
-export const uniqueName = (prefix = 'pw') => `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`.slice(0, 20);
+export const uniqueName = (prefix = 'pw') => `${prefix}_${Date.now().toString(36)}${randomUUID().slice(0, 4)}`.slice(0, 20);

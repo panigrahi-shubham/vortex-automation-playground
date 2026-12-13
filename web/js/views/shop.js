@@ -3,16 +3,16 @@ import { t } from '../locale.js';
 
 const ALL_SORTS = [['', 'Featured'], ['price_asc', 'Price: low to high'], ['price_desc', 'Price: high to low'], ['name_asc', 'Name: A–Z'], ['name_desc', 'Name: Z–A'], ['rating', 'Top rated'], ['newest', 'Newest']];
 const SORTS = () => ALL_SORTS;
-const KEYS = ['q', 'category', 'sort', 'page', 'limit', 'minPrice', 'maxPrice', 'inStock', 'minRating'];
+const KEYS = ['q', 'category', 'sort', 'page', 'limit', 'minPrice', 'maxPrice', 'inStock', 'minRating', 'onSale', 'brand'];
 
 /* ---------- shared card + actions (also used by wishlist / product page) ---------- */
 export function productCard(p) {
   const wished = state.wishlist.has(p.id);
   const stock = p.stock === 0 ? `<span class="stock-out" data-testid="stock-status">${t("Out of stock")}</span>`
-    : p.stock <= 3 ? `<span class="stock-low" data-testid="stock-status">${t("Only {count} left", { count: p.stock })}</span>` : `<span class="small muted" data-testid="stock-status">${t("In stock")}</span>`;
+    : p.stock <= 5 ? `<span class="stock-low" data-testid="stock-status">${t("Only {count} left", { count: p.stock })}</span>` : `<span class="small muted" data-testid="stock-status">${t("In stock")}</span>`;
   const action = p.stock === 0 ? `<button class="btn sm" disabled data-testid="add-to-cart" aria-label="${t("{name} is out of stock", { name: esc(p.name) })}">${t("Sold out")}</button>`
-    : p.variants ? `<a class="btn sm secondary" href="/product/${p.id}" data-testid="choose-options" aria-label="${t("Choose options for {name}", { name: esc(p.name) })}">${t("Options")}</a>`
-    : `<button class="btn sm" data-add="${p.id}" data-testid="add-to-cart" aria-label="${t("Add {name} to cart", { name: esc(p.name) })}">${t("Add")}</button>`;
+    : p.variants || p.options ? `<a class="btn sm secondary" href="/product/${p.id}" data-testid="choose-options" aria-label="${t("Choose options for {name}", { name: esc(p.name) })}">${t("Options")}</a>`
+    : `<button class="btn sm" data-add="${p.id}" data-testid="add-to-cart" aria-label="${t("Add {name} to cart", { name: esc(p.name) })}">${t("Add to cart")}</button>`;
   return `<article class="product-card" data-testid="product-card" data-product-id="${p.id}" aria-label="${esc(p.name)}">
     <div class="thumb"><a href="/product/${p.id}" tabindex="-1" aria-hidden="true">${productImage(p)}</a>
       ${p.onSale ? `<span class="badge warn" data-testid="sale-badge">${t("Sale")}</span>` : ''}
@@ -89,7 +89,7 @@ export async function list(el, { query, isCurrent }) {
         <h2 id="vortex-hero-title">${t('Everyday finds.')}<br><em>${t('Endless possibilities.')}</em></h2>
         <p>${t('Discover considered essentials for your desk, your home, and everything in between.')}</p>
         <div class="row"><a class="btn" href="#vortex-catalog">${t('Explore the collection')} <span aria-hidden="true">↗</span></a><a class="vortex-hero-secondary" href="/showroom">${t('Step into 3D')} <span aria-hidden="true">→</span></a></div>
-        <span class="vortex-hero-note">${t('A practice store. Every interaction is a chance to learn.')}</span>
+        <span class="vortex-hero-note" data-practice-only>${t('A practice store. Every interaction is a chance to learn.')}</span>
       </div>
       <div class="vortex-hero-media"><img src="/assets/products/vortex-hero.webp" width="1200" height="800" alt="${t('Headphones and a compact speaker on sculptural studio plinths')}" fetchpriority="high"><a class="vortex-hero-float" href="/shop?category=Electronics">${t('Find your next favorite')} <span aria-hidden="true">↗</span></a></div>
     </section>
@@ -100,8 +100,9 @@ export async function list(el, { query, isCurrent }) {
       <span>${t("Flash sale ends in")} <strong class="mono" data-testid="sale-countdown" id="countdown">--:--:--</strong></span></div>
     <div class="page-head" id="vortex-catalog">
       <h1 data-testid="shop-title">${q.q ? t("Results for “{query}”", { query: esc(q.q) }) : t("All products")}</h1>
-      <form class="row" id="search-form" role="search" style="flex:1;max-width:460px;flex-wrap:nowrap">
-        <input type="search" name="q" value="${esc(q.q)}" placeholder="${t("Search products…")}" aria-label="${t("Search products")}" data-testid="search" autocomplete="off">
+      <form class="row search-suggest-wrap" id="search-form" role="search" style="flex:1;max-width:460px;flex-wrap:nowrap">
+        <input type="search" name="q" value="${esc(q.q)}" placeholder="${t("Search products…")}" aria-label="${t("Search products")}" data-testid="search" autocomplete="off" aria-autocomplete="list" aria-controls="search-suggestions">
+        <ul class="search-suggestions" id="search-suggestions" role="listbox" aria-label="${t("Suggestions")}" data-testid="search-suggestions" hidden></ul>
         <button class="btn" data-testid="search-btn">${t("Search")}</button>
       </form>
     </div>
@@ -109,13 +110,15 @@ export async function list(el, { query, isCurrent }) {
     <div class="shop-layout">
       <aside class="filters card" id="filters" aria-label="${t("Filters")}" data-testid="filters">
         <fieldset><legend>${t("Category")}</legend>
-          ${cats.map(c => `<label class="check"><span><input type="checkbox" name="category" value="${esc(c.name)}" ${selected.has(c.name) ? 'checked' : ''} data-testid="filter-category-${esc(c.name.toLowerCase())}"> ${esc(c.name)}</span><span class="n">${c.count}</span></label>`).join('')}
+          ${cats.map(c => `<label class="check"><span><input type="checkbox" name="category" value="${esc(c.name)}" ${selected.has(c.name) ? 'checked' : ''} data-testid="filter-category-${esc(c.name.toLowerCase())}"> ${esc(c.name)}</span><span class="n" data-testid="facet-count-category-${esc(c.name.toLowerCase())}" data-facet-category="${esc(c.name)}">${c.count}</span></label>`).join('')}
         </fieldset>
+        <fieldset data-testid="brand-facets"><legend>${t("Brand")}</legend><div id="brand-facets"><span class="small muted">${t("Loading…")}</span></div></fieldset>
         <fieldset><legend>${t("Price")}</legend>
           <div class="row" style="flex-wrap:nowrap"><input type="number" min="0" name="minPrice" value="${esc(q.minPrice)}" placeholder="${t("Min")}" aria-label="${t("Minimum price")}" data-testid="min-price"><span>–</span><input type="number" min="0" name="maxPrice" value="${esc(q.maxPrice)}" placeholder="${t("Max")}" aria-label="${t("Maximum price")}" data-testid="max-price"></div>
           <button class="btn secondary sm" style="margin-top:8px" id="apply-price" data-testid="apply-price">${t("Apply price")}</button>
         </fieldset>
-        <fieldset><legend>${t("Availability")}</legend><label class="check"><span><input type="checkbox" name="inStock" ${q.inStock === 'true' ? 'checked' : ''} data-testid="filter-in-stock"> ${t("In stock only")}</span></label></fieldset>
+        <fieldset><legend>${t("Availability")}</legend><label class="check"><span><input type="checkbox" name="inStock" ${q.inStock === 'true' ? 'checked' : ''} data-testid="filter-in-stock"> ${t("In stock only")}</span><span class="n" data-testid="facet-count-in-stock"></span></label>
+          <label class="check"><span><input type="checkbox" name="onSale" ${q.onSale === 'true' ? 'checked' : ''} data-testid="filter-on-sale"> ${t("On sale")}</span><span class="n" data-testid="facet-count-on-sale"></span></label></fieldset>
         <fieldset><legend>${t("Rating")}</legend>
           <select name="minRating" aria-label="${t("Minimum rating")}" data-testid="filter-rating">${[['', 'Any rating'], ['4', '4★ & up'], ['3', '3★ & up'], ['2', '2★ & up']].map(([v, l]) => `<option value="${v}" ${q.minRating === v ? 'selected' : ''}>${t(l)}</option>`).join('')}</select>
         </fieldset>
@@ -157,7 +160,10 @@ export async function list(el, { query, isCurrent }) {
       items = d.items;
       count.textContent = t(d.total === 1 ? '{count} product' : '{count} products', { count: d.total });
       grid.innerHTML = d.items.length ? d.items.map(productCard).join('')
-        : `<div class="empty" style="grid-column:1/-1" data-testid="empty-results"><div class="big">🔍</div><p><strong>${t("No products found")}</strong></p><p>${t("Try a different search or clear your filters.")}</p></div>`;
+        : `<div class="empty" style="grid-column:1/-1" data-testid="empty-results"><div class="big">🔍</div><p><strong>${t("No products found")}</strong></p><p data-testid="did-you-mean" hidden></p><p>${t("Try a different search or clear your filters.")}</p></div>`;
+      const filterQuery = new URLSearchParams([...sp].filter(([k]) => !['page', 'limit', 'sort'].includes(k)));
+      api(`/products/facets?${filterQuery}`, { quiet: true }).then(f => { if (isCurrent()) drawFacets(f); }).catch(() => {});
+      if (!d.items.length && params.q) showDidYouMean(params.q);
       grid.setAttribute('aria-busy', 'false');
       drawPager(d);
     } catch (err) {
@@ -167,6 +173,30 @@ export async function list(el, { query, isCurrent }) {
       grid.setAttribute('aria-busy', 'false');
       errorState(grid, err, load);
     }
+  };
+  // SRS CAT-03: "Did you mean" under an empty result
+  const showDidYouMean = async term => {
+    let s;
+    try { s = await api(`/search/suggest?q=${encodeURIComponent(term)}`, { quiet: true }); } catch { return; }
+    const box = $('[data-testid=did-you-mean]', grid);
+    if (!box || !s.didYouMean || params.q !== term) return;
+    box.innerHTML = `${t("Did you mean")} <a href="/shop?q=${encodeURIComponent(s.didYouMean)}" data-testid="did-you-mean-link" data-q="${esc(s.didYouMean)}">${esc(s.didYouMean)}</a>?`;
+    box.hidden = false;
+  };
+  // SRS CAT-02: facet counts reflect every other active filter
+  const drawFacets = f => {
+    if (!f) return;
+    for (const c of f.category || []) { const n = $(`[data-facet-category="${CSS.escape(c.value)}"]`, el); if (n) n.textContent = c.count; }
+    const chosen = new Set(String(params.brand || '').split(',').filter(Boolean));
+    const box = $('#brand-facets', el);
+    const brands = (f.brand || []).filter(b => b.count > 0 || chosen.has(b.value));
+    box.innerHTML = brands.length ? brands.map(b => {
+      const slug = b.value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      return `<label class="check"><span><input type="checkbox" name="brand" value="${esc(b.value)}" ${chosen.has(b.value) ? 'checked' : ''} data-testid="filter-brand-${slug}"> ${esc(b.value)}</span><span class="n" data-testid="facet-count-brand-${slug}">${b.count}</span></label>`;
+    }).join('') : `<span class="small muted">${t("No brands match")}</span>`;
+    $$('[name=brand]', box).forEach(cb => (cb.onchange = () => { params.brand = $$('[name=brand]:checked', box).map(c => c.value).join(','); refilter(); }));
+    const set = (id, v) => { const n = $(`[data-testid=${id}]`, el); if (n) n.textContent = v ?? ''; };
+    set('facet-count-in-stock', f.inStock); set('facet-count-on-sale', f.onSale);
   };
   const drawPager = d => {
     if (d.pages <= 1) { pager.innerHTML = `<span class="small muted" data-testid="page-info">${t("Page {page} of {pages}", { page: 1, pages: 1 })}</span>`; return; }
@@ -197,6 +227,14 @@ export async function list(el, { query, isCurrent }) {
   };
   $$('[name=category]', el).forEach(cb => (cb.onchange = () => { params.category = $$('[name=category]:checked', el).map(c => c.value).join(','); refilter(); }));
   $('[name=inStock]', el).onchange = e => { params.inStock = e.target.checked ? 'true' : ''; refilter(); };
+  $('[name=onSale]', el).onchange = e => { params.onSale = e.target.checked ? 'true' : ''; refilter(); };
+  grid.addEventListener('click', e => {
+    const dym = e.target.closest('[data-testid=did-you-mean-link]');
+    if (!dym) return;
+    e.preventDefault(); sf.q.value = dym.dataset.q; search();
+  });
+  bindSuggestions(sf, el, isCurrent, search);
+  if (query.get('focus') === 'search') sf.q.focus(); // mobile tab bar "Search"
   const ratingFilter = $('[name=minRating]', el);
   if (ratingFilter) ratingFilter.onchange = e => { params.minRating = e.target.value; refilter(); };
   $('#apply-price', el).onclick = () => { params.minPrice = $('[name=minPrice]', el).value; params.maxPrice = $('[name=maxPrice]', el).value; refilter(); };
@@ -210,3 +248,46 @@ export async function list(el, { query, isCurrent }) {
 
 
 
+
+/* ---------- SRS CAT-03: search suggestions after two characters ---------- */
+function bindSuggestions(form, root, isCurrent, runSearch) {
+  const input = form.q, list = $('#search-suggestions', root);
+  let timer, active = -1, options = [], seq = 0;
+  const close = () => { list.hidden = true; list.innerHTML = ''; input.removeAttribute('aria-activedescendant'); active = -1; options = []; };
+  const highlight = i => {
+    options.forEach((o, k) => o.setAttribute('aria-selected', String(k === i)));
+    active = i;
+    if (options[i]) input.setAttribute('aria-activedescendant', options[i].id); else input.removeAttribute('aria-activedescendant');
+  };
+  const choose = o => {
+    if (!o) return;
+    close();
+    if (o.dataset.productId) navigate(`/product/${o.dataset.productId}`);
+    else if (o.dataset.q) { input.value = o.dataset.q; runSearch(); }
+  };
+  const fetchSuggestions = async () => {
+    const term = input.value.trim();
+    if (term.length < 2) return close();
+    const mine = ++seq;
+    let d;
+    try { d = await api(`/search/suggest?q=${encodeURIComponent(term)}`, { quiet: true }); } catch { return close(); }
+    if (mine !== seq || !isCurrent() || document.activeElement !== input) return;
+    const rows = d.suggestions.map((p, i) => `<li role="option" id="sugg-${i}" aria-selected="false" data-testid="search-suggestion" data-product-id="${p.id}"><span>${esc(p.name)}</span><span class="small muted">${esc(p.category)}</span></li>`);
+    if (!d.suggestions.length && d.didYouMean) rows.push(`<li role="option" id="sugg-dym" aria-selected="false" data-testid="suggestion-did-you-mean" data-q="${esc(d.didYouMean)}">${t("Did you mean")} <strong>${esc(d.didYouMean)}</strong>?</li>`);
+    if (!rows.length) rows.push(`<li class="small muted" data-testid="no-suggestions">${t("No suggestions")}</li>`);
+    list.innerHTML = rows.join('');
+    options = $$('[role=option]', list);
+    list.hidden = false; active = -1;
+  };
+  input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(fetchSuggestions, 150); });
+  input.addEventListener('keydown', e => {
+    if (list.hidden || !options.length) return;
+    if (e.key === 'ArrowDown') { e.preventDefault(); highlight((active + 1) % options.length); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); highlight((active - 1 + options.length) % options.length); }
+    else if (e.key === 'Enter' && active >= 0) { e.preventDefault(); choose(options[active]); }
+    else if (e.key === 'Escape') { close(); }
+  });
+  list.addEventListener('mousedown', e => { const o = e.target.closest('[role=option]'); if (o) { e.preventDefault(); choose(o); } });
+  input.addEventListener('blur', () => setTimeout(close, 100));
+  form.addEventListener('submit', () => { clearTimeout(timer); seq++; close(); });
+}

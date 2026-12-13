@@ -28,7 +28,7 @@ export function catalogRoutes(db: PrismaClient) {
       });
     } catch (error) { next(error); }
   });
-  router.get('/products', validateV2({ query: z.object({ q: text.optional(), category: text.optional(), page: positiveNumberString.optional(), limit: positiveNumberString.optional(), sort: text.optional(), minPrice: text.optional(), maxPrice: text.optional(), minRating: text.optional(), inStock: text.optional() }) }), async (req, res, next) => {
+  router.get('/products', validateV2({ query: z.object({ q: text.optional(), category: text.optional(), page: positiveNumberString.optional(), limit: positiveNumberString.optional(), sort: text.optional(), minPrice: text.optional(), maxPrice: text.optional(), minRating: text.optional(), inStock: text.optional(), onSale: text.optional() /* accepted; PostgreSQL has no sale flag yet (SRS MODE-02 note) */ }) }), async (req, res, next) => {
     try {
       const page = Number(req.query.page ?? 1);
       const limit = Number(req.query.limit ?? 12);

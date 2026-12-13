@@ -25,7 +25,7 @@ export default {
     ['dragleave', 'drop'].forEach(ev => fd.addEventListener(ev, e => { e.preventDefault(); fd.classList.remove('over'); }));
     fd.addEventListener('drop', e => showFiles(e.dataTransfer.files));
     const download = (name, type, text) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); };
-    on('#dl-csv', 'click', async () => { const r = await api('/products?limit=50'); if (signal.aborted) return; download('products.csv', 'text/csv', ['id,name,category,price,stock', ...r.items.map(p => `${p.id},"${p.name}",${p.category},${p.price},${p.stock}`)].join('\n')); });
+    on('#dl-csv', 'click', async () => { const r = await api('/products?limit=40'); if (signal.aborted) return; download('products.csv', 'text/csv', ['id,name,category,price,stock', ...r.items.map(p => `${p.id},"${p.name}",${p.category},${p.price},${p.stock}`)].join('\n')); });
     on('#dl-json', 'click', () => download('report.json', 'application/json', JSON.stringify({ suite: 'VORTEX', passed: 42, failed: 0, generatedAt: new Date().toISOString() }, null, 2)));
   },
 };

@@ -41,10 +41,16 @@ export function setTitle(t) { document.title = t ? `${t} · VORTEX` : 'VORTEX ·
 
 const CAT_COLORS = {
   Electronics: ['#0e7490', '#cffafe'], Books: ['#6d28d9', '#ede9fe'], Home: ['#b45309', '#fef3c7'],
-  Toys: ['#be123c', '#ffe4e6'], Fashion: ['#15803d', '#dcfce7']
+  Toys: ['#be123c', '#ffe4e6'], Fashion: ['#15803d', '#dcfce7'],
+  Sports: ['#1d4ed8', '#dbeafe'], Beauty: ['#a21caf', '#fae8ff'], Garden: ['#4d7c0f', '#ecfccb']
 };
 /** Local catalog photos with deterministic SVG placeholders for custom products. */
 export function productImage(p, variant = 0) {
+  // SRS SEL-01: seller photos (published products only; the server refuses the rest)
+  if (p.images && p.images.length) {
+    const label = `${esc(p.name)}${variant ? ` view ${variant + 1}` : ''}`;
+    return `<img class="vortex-product-photo seller-photo" src="/api/uploads/${encodeURIComponent(p.images[variant % p.images.length])}" alt="${label}" aria-label="${label}" width="480" height="480" loading="lazy" decoding="async">`;
+  }
   const photo = catalogPhoto(p.name);
   if (photo) return `<img class="vortex-product-photo vortex-photo-view-${variant}" src="${photo}" alt="${esc(p.name)}${variant ? ` view ${variant + 1}` : ''}" aria-label="${esc(p.name)}${variant ? ` view ${variant + 1}` : ''}" width="480" height="480" loading="lazy" decoding="async">`;
   const [dark, light] = CAT_COLORS[p.category] || ['#44403c', '#f5f5f4'];
@@ -78,6 +84,24 @@ export async function loadRuntime() {
   return runtime.storage;
 }
 
+/** A cart or order line's variant: size and colour, or a seller option value (SRS SEL-01). */
+export const variantText = v => (!v ? '' : v.option ? String(v.option) : `${v.size} / ${v.color}`);
+
+/* SRS DIS-01: disruptions are a Practice-mode feature. ?disrupt=login-rate-limit turns one on for this tab
+   (sent as the x-vortex-disrupt header); ?disrupt=off clears it. Store mode never sends them. */
+const siteMode = () => (document.documentElement.dataset.mode === 'store' ? 'store' : 'practice');
+try {
+  const flag = new URLSearchParams(location.search).get('disrupt');
+  if (flag !== null) flag === 'off' || flag === '' ? sessionStorage.removeItem('vortex.disrupt') : sessionStorage.setItem('vortex.disrupt', flag);
+} catch { /* storage blocked */ }
+function modeHeaders() {
+  const h = { 'x-vortex-mode': siteMode() };
+  let d = null;
+  try { d = sessionStorage.getItem('vortex.disrupt'); } catch { /* storage blocked */ }
+  if (d && h['x-vortex-mode'] === 'practice') h['x-vortex-disrupt'] = d;
+  return h;
+}
+
 export class ApiError extends Error {
   constructor(status, message, data) { super(message); this.status = status; this.data = data || {}; this.fields = (data && data.fields) || null; }
 }
@@ -99,7 +123,7 @@ export async function api(path, { method = 'GET', body, headers = {}, quiet = fa
         throw err;
       }
     }
-    const opts = { method, headers: { ...headers } };
+    const opts = { method, headers: { ...modeHeaders(), ...headers } };
     if (body instanceof Blob) { opts.body = body; opts.headers['Content-Type'] = body.type || 'application/octet-stream'; }
     else if (body !== undefined) { opts.body = JSON.stringify(body); opts.headers['Content-Type'] = 'application/json'; }
     if (state.token) opts.headers.Authorization = `Bearer ${state.token}`;
@@ -147,6 +171,17 @@ export async function refreshCounts() {
   }
   cartEl.textContent = state.cartCount; cartEl.dataset.zero = String(!state.cartCount);
   wlEl.textContent = state.wishlist.size; wlEl.dataset.zero = String(!state.wishlist.size);
+}
+/** SRS MSG-02: the unread-message count in the account menu (legacy memory mode). */
+export async function refreshUnread() {
+  const badge = document.querySelector('[data-testid=messages-unread-count]');
+  if (!badge || !isAuthed() || isDatabaseMode()) return;
+  try {
+    const { count } = await api('/messages/unread', { quiet: true });
+    badge.textContent = String(count);
+    badge.hidden = !count;
+    badge.setAttribute('aria-label', `${count} unread`);
+  } catch { /* leave the old value */ }
 }
 export function setCartCount(n) {
   state.cartCount = n; const el = $('#cart-count'); el.textContent = n; el.dataset.zero = String(!n);

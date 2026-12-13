@@ -1,3 +1,10 @@
+# API contracts
+
+| File | API | Scope |
+| --- | --- | --- |
+| [`openapi.core.v0.1.json`](openapi.core.v0.1.json) | `/api/v2` (PostgreSQL) | Ten core operations, described below |
+| [`openapi.practice.v0.3.json`](openapi.practice.v0.3.json) | `/api` (in-memory practice API) | The 58 operations added or changed by SRS phases 1 to 3 (phase 3: uploads, seller products, sellers, message center, disruptions and the DIS-01 `429` on `POST /login`). Each lists its SRS ids in `x-srs`; test controls are marked `x-test-control` and return 404 in production. `tests/api/openapi-practice.api.spec.ts` fails if a documented operation is not routed. |
+
 # Core PostgreSQL API contract
 
 [`openapi.core.v0.1.json`](openapi.core.v0.1.json) is a **partial, source-backed OpenAPI 3.0.3 contract** for exactly ten current `/api/v2` operations. It describes the current Express/Prisma wire behavior; it is not a redesign, a complete API specification, a legacy `/api` contract, or evidence from a live endpoint run.

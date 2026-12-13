@@ -1,0 +1,4203 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "VORTEX practice API: SRS phase 1-3 additions",
+    "version": "0.3.0",
+    "description": "Endpoints added to the in-memory practice API (/api) by SRS phases 1 to 3. Only available when SHOPLAB_STORAGE=legacy. Operations marked x-test-control return 404 in production. Every operation lists the SRS requirement ids it serves in x-srs."
+  },
+  "servers": [
+    {
+      "url": "/api",
+      "description": "Same-origin in-memory practice API"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Catalog"
+    },
+    {
+      "name": "Cart"
+    },
+    {
+      "name": "Checkout"
+    },
+    {
+      "name": "Account"
+    },
+    {
+      "name": "Orders"
+    },
+    {
+      "name": "Admin"
+    },
+    {
+      "name": "Seller"
+    },
+    {
+      "name": "Uploads"
+    },
+    {
+      "name": "Messages"
+    },
+    {
+      "name": "Disruptions"
+    },
+    {
+      "name": "Test controls"
+    }
+  ],
+  "paths": {
+    "/products/facets": {
+      "get": {
+        "operationId": "getProductFacets",
+        "summary": "Facet counts for the same filters as GET /products",
+        "tags": [
+          "Catalog"
+        ],
+        "x-srs": [
+          "CAT-02"
+        ],
+        "responses": {
+          "200": {
+            "description": "Counts; each facet ignores its own selection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Facets"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Comma-separated categories"
+          },
+          {
+            "name": "brand",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Comma-separated brands"
+          },
+          {
+            "name": "minPrice",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "maxPrice",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "inStock",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true"
+              ]
+            }
+          },
+          {
+            "name": "minRating",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "onSale",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "/search/suggest": {
+      "get": {
+        "operationId": "suggestProducts",
+        "summary": "Search suggestions after two characters, with a spelling hint",
+        "tags": [
+          "Catalog"
+        ],
+        "x-srs": [
+          "CAT-03"
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 8 suggestions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Suggestions"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/products/{id}/also-bought": {
+      "get": {
+        "operationId": "getAlsoBought",
+        "summary": "Customers also bought",
+        "tags": [
+          "Catalog"
+        ],
+        "x-srs": [
+          "PDP-03"
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 6 products",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "productId": {
+                      "type": "integer"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "allOf": [
+                          {
+                            "$ref": "#/components/schemas/Product"
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "orders",
+                                  "category"
+                                ]
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ]
+      }
+    },
+    "/products/{id}/reviews/{reviewId}/helpful": {
+      "post": {
+        "operationId": "markReviewHelpful",
+        "summary": "Mark a review helpful (once per user, not your own)",
+        "tags": [
+          "Catalog"
+        ],
+        "x-srs": [
+          "PDP-02"
+        ],
+        "responses": {
+          "200": {
+            "description": "Updated review"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "reviewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/cart/coupon": {
+      "post": {
+        "operationId": "applyCoupon",
+        "summary": "Apply a coupon: SAVE10, FLAT50, FREESHIP, MIN50, ONCE5, BOOKS15",
+        "tags": [
+          "Cart"
+        ],
+        "x-srs": [
+          "CART-04"
+        ],
+        "responses": {
+          "200": {
+            "description": "Cart",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cart"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cart/{lineId}/save-for-later": {
+      "post": {
+        "operationId": "saveForLater",
+        "summary": "Move a cart line to Saved for later",
+        "tags": [
+          "Cart"
+        ],
+        "x-srs": [
+          "CART-01"
+        ],
+        "responses": {
+          "200": {
+            "description": "Cart",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cart"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "lineId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/cart/saved/{lineId}/move-to-cart": {
+      "post": {
+        "operationId": "moveSavedToCart",
+        "summary": "Move a saved item back to the cart",
+        "tags": [
+          "Cart"
+        ],
+        "x-srs": [
+          "CART-01"
+        ],
+        "responses": {
+          "200": {
+            "description": "Cart",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cart"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "lineId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/cart/saved/{lineId}": {
+      "delete": {
+        "operationId": "removeSaved",
+        "summary": "Remove an item from Saved for later",
+        "tags": [
+          "Cart"
+        ],
+        "x-srs": [
+          "CART-01"
+        ],
+        "responses": {
+          "200": {
+            "description": "Cart",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cart"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "lineId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/cart/price-changes/ack": {
+      "post": {
+        "operationId": "acknowledgePriceChanges",
+        "summary": "Accept the new prices of changed cart lines",
+        "tags": [
+          "Cart"
+        ],
+        "x-srs": [
+          "CART-02"
+        ],
+        "responses": {
+          "200": {
+            "description": "Cart with no price changes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cart"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/checkout": {
+      "post": {
+        "operationId": "checkout",
+        "summary": "Place an order with a card, wallet, UPI or cash on delivery",
+        "tags": [
+          "Checkout"
+        ],
+        "x-srs": [
+          "PAY-02",
+          "PAY-03",
+          "PAY-05",
+          "ACC-01",
+          "CART-02"
+        ],
+        "responses": {
+          "201": {
+            "description": "Order placed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Order"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Idempotent replay (Idempotent-Replayed: true)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Order"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "3-D Secure challenge required"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "402": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "504": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckoutRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/guest": {
+      "post": {
+        "operationId": "startGuestSession",
+        "summary": "Start a guest session for checkout without an account",
+        "tags": [
+          "Account"
+        ],
+        "x-srs": [
+          "ACC-01"
+        ],
+        "responses": {
+          "201": {
+            "description": "Session for a new guest user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "token": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "user": {
+                      "$ref": "#/components/schemas/User"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/upgrade": {
+      "post": {
+        "operationId": "upgradeGuest",
+        "summary": "Turn the guest into a full account; orders, cart and wishlist move with it",
+        "tags": [
+          "Account"
+        ],
+        "x-srs": [
+          "ACC-01"
+        ],
+        "responses": {
+          "200": {
+            "description": "The new account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "username",
+                  "email",
+                  "name",
+                  "password",
+                  "confirmPassword",
+                  "acceptTerms"
+                ],
+                "properties": {
+                  "username": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string"
+                  },
+                  "confirmPassword": {
+                    "type": "string"
+                  },
+                  "acceptTerms": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/dashboard": {
+      "get": {
+        "operationId": "getDashboard",
+        "summary": "Order stats and recent activity",
+        "tags": [
+          "Account"
+        ],
+        "x-srs": [
+          "ACC-02"
+        ],
+        "responses": {
+          "200": {
+            "description": "Dashboard",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dashboard"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/me/addresses": {
+      "get": {
+        "operationId": "listAddresses",
+        "summary": "Saved addresses",
+        "tags": [
+          "Account"
+        ],
+        "x-srs": [
+          "ACC-02"
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 5 addresses",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SavedAddress"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "addAddress",
+        "summary": "Save an address (max 5)",
+        "tags": [
+          "Account"
+        ],
+        "x-srs": [
+          "ACC-02"
+        ],
+        "responses": {
+          "201": {
+            "description": "Saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedAddress"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddressInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/addresses/{id}": {
+      "put": {
+        "operationId": "updateAddress",
+        "summary": "Update an address or make it the default",
+        "tags": [
+          "Account"
+        ],
+        "x-srs": [
+          "ACC-02"
+        ],
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedAddress"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddressInput"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteAddress",
+        "summary": "Delete an address",
+        "tags": [
+          "Account"
+        ],
+        "x-srs": [
+          "ACC-02"
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/me/cards": {
+      "get": {
+        "operationId": "listCards",
+        "summary": "Saved cards: brand, last 4 digits and expiry only",
+        "tags": [
+          "Account"
+        ],
+        "x-srs": [
+          "ACC-02"
+        ],
+        "responses": {
+          "200": {
+            "description": "Cards",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SavedCard"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "addCard",
+        "summary": "Save a card. The number is validated and only the last 4 digits are kept",
+        "tags": [
+          "Account"
+        ],
+        "x-srs": [
+          "ACC-02"
+        ],
+        "responses": {
+          "201": {
+            "description": "Saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedCard"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "cardNumber",
+                  "expiry",
+                  "cardName"
+                ],
+                "properties": {
+                  "cardNumber": {
+                    "type": "string"
+                  },
+                  "expiry": {
+                    "type": "string",
+                    "example": "12/30"
+                  },
+                  "cardName": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/cards/{id}": {
+      "delete": {
+        "operationId": "deleteCard",
+        "summary": "Remove a saved card",
+        "tags": [
+          "Account"
+        ],
+        "x-srs": [
+          "ACC-02"
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/orders/{id}/tracking": {
+      "get": {
+        "operationId": "getTracking",
+        "summary": "Carrier, tracking number and parcel events",
+        "tags": [
+          "Orders"
+        ],
+        "x-srs": [
+          "ORD-02",
+          "TST-05"
+        ],
+        "responses": {
+          "200": {
+            "description": "Tracking",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tracking"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-vortex-clock",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Test clock for this request"
+          }
+        ]
+      }
+    },
+    "/orders/{id}/cancel-items": {
+      "post": {
+        "operationId": "cancelItems",
+        "summary": "Cancel some units before the order ships",
+        "tags": [
+          "Orders"
+        ],
+        "x-srs": [
+          "ORD-03"
+        ],
+        "responses": {
+          "200": {
+            "description": "Updated order and the refund",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "order": {
+                      "$ref": "#/components/schemas/Order"
+                    },
+                    "refund": {
+                      "$ref": "#/components/schemas/Refund"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "items"
+                ],
+                "properties": {
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "lineId",
+                        "qty"
+                      ],
+                      "properties": {
+                        "lineId": {
+                          "type": "string"
+                        },
+                        "qty": {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      }
+                    },
+                    "minItems": 1
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/returns/reasons": {
+      "get": {
+        "operationId": "listReturnReasons",
+        "summary": "Allowed return reasons",
+        "tags": [
+          "Orders"
+        ],
+        "x-srs": [
+          "ORD-04"
+        ],
+        "responses": {
+          "200": {
+            "description": "Reasons",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orders/{id}/returns": {
+      "get": {
+        "operationId": "getReturns",
+        "summary": "Return eligibility, deadline and returns for an order",
+        "tags": [
+          "Orders"
+        ],
+        "x-srs": [
+          "ORD-04",
+          "TST-05"
+        ],
+        "responses": {
+          "200": {
+            "description": "Returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "eligible": {
+                      "type": "boolean"
+                    },
+                    "returnBy": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true
+                    },
+                    "returns": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Return"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-vortex-clock",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Test clock for this request"
+          }
+        ]
+      },
+      "post": {
+        "operationId": "requestReturn",
+        "summary": "Request a return within 30 days of delivery",
+        "tags": [
+          "Orders"
+        ],
+        "x-srs": [
+          "ORD-04"
+        ],
+        "responses": {
+          "201": {
+            "description": "Return requested",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Return"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-vortex-clock",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Test clock for this request"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "items",
+                  "reason"
+                ],
+                "properties": {
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "lineId",
+                        "qty"
+                      ],
+                      "properties": {
+                        "lineId": {
+                          "type": "string"
+                        },
+                        "qty": {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      }
+                    },
+                    "minItems": 1
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/returns": {
+      "get": {
+        "operationId": "adminListReturns",
+        "summary": "All returns (admin)",
+        "tags": [
+          "Admin"
+        ],
+        "x-srs": [
+          "ORD-04"
+        ],
+        "responses": {
+          "200": {
+            "description": "Returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Return"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/admin/returns/{id}": {
+      "patch": {
+        "operationId": "adminMoveReturn",
+        "summary": "Approve, refund or reject a return (admin)",
+        "tags": [
+          "Admin"
+        ],
+        "x-srs": [
+          "ORD-04"
+        ],
+        "responses": {
+          "200": {
+            "description": "Return",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Return"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "status"
+                ],
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "Approved",
+                      "Refunded",
+                      "Rejected"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/test/seed": {
+      "post": {
+        "operationId": "testSeed",
+        "summary": "Seed your cart, coupon and orders in one call",
+        "tags": [
+          "Test controls"
+        ],
+        "x-srs": [
+          "TST-03"
+        ],
+        "responses": {
+          "201": {
+            "description": "Cart and created orders"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "x-test-control": true,
+        "description": "Test control. Returns 404 when the server runs in production."
+      }
+    },
+    "/test/reset-me": {
+      "post": {
+        "operationId": "testResetMe",
+        "summary": "Clear the caller's own data",
+        "tags": [
+          "Test controls"
+        ],
+        "x-srs": [
+          "TST-04"
+        ],
+        "responses": {
+          "200": {
+            "description": "Done"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-test-control": true,
+        "description": "Test control. Returns 404 when the server runs in production."
+      }
+    },
+    "/test/orders/{id}/advance": {
+      "post": {
+        "operationId": "testAdvanceOrder",
+        "summary": "Move your order to a later status",
+        "tags": [
+          "Test controls"
+        ],
+        "x-srs": [
+          "ORD-01",
+          "TST-03"
+        ],
+        "responses": {
+          "200": {
+            "description": "Order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Order"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-test-control": true,
+        "description": "Test control. Returns 404 when the server runs in production."
+      }
+    },
+    "/test/cart/{lineId}/reprice": {
+      "post": {
+        "operationId": "testRepriceLine",
+        "summary": "Pretend a cart line was added at another price (your cart only)",
+        "tags": [
+          "Test controls"
+        ],
+        "x-srs": [
+          "CART-02"
+        ],
+        "responses": {
+          "200": {
+            "description": "Cart",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cart"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "lineId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "oldPrice"
+                ],
+                "properties": {
+                  "oldPrice": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-test-control": true,
+        "description": "Test control. Returns 404 when the server runs in production."
+      }
+    },
+    "/test/returns/{id}/advance": {
+      "post": {
+        "operationId": "testAdvanceReturn",
+        "summary": "Move your return to its next status",
+        "tags": [
+          "Test controls"
+        ],
+        "x-srs": [
+          "ORD-04"
+        ],
+        "responses": {
+          "200": {
+            "description": "Return",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Return"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-test-control": true,
+        "description": "Test control. Returns 404 when the server runs in production."
+      }
+    },
+    "/test/clock": {
+      "get": {
+        "operationId": "testGetClock",
+        "summary": "The clock your requests see",
+        "tags": [
+          "Test controls"
+        ],
+        "x-srs": [
+          "TST-05"
+        ],
+        "responses": {
+          "200": {
+            "description": "Clock",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "now": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "offsetMs": {
+                      "type": "number"
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "header",
+                        "user",
+                        "real"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-test-control": true,
+        "description": "Test control. Returns 404 when the server runs in production."
+      },
+      "post": {
+        "operationId": "testSetClock",
+        "summary": "Set your clock to a date, or move it forward by days",
+        "tags": [
+          "Test controls"
+        ],
+        "x-srs": [
+          "TST-05"
+        ],
+        "responses": {
+          "200": {
+            "description": "Clock"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "now": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "advanceDays": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-test-control": true,
+        "description": "Test control. Returns 404 when the server runs in production."
+      },
+      "delete": {
+        "operationId": "testResetClock",
+        "summary": "Back to real time",
+        "tags": [
+          "Test controls"
+        ],
+        "x-srs": [
+          "TST-05"
+        ],
+        "responses": {
+          "200": {
+            "description": "Clock"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-test-control": true,
+        "description": "Test control. Returns 404 when the server runs in production."
+      }
+    },
+    "/uploads": {
+      "post": {
+        "operationId": "uploadImage",
+        "summary": "Upload one image (raw body, PNG/JPG/WebP, up to 5 MB)",
+        "tags": [
+          "Uploads"
+        ],
+        "x-srs": [
+          "SEL-01",
+          "MSG-02"
+        ],
+        "responses": {
+          "201": {
+            "description": "Upload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Upload"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "File name"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/webp": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/uploads/{id}": {
+      "get": {
+        "operationId": "getUpload",
+        "summary": "Image bytes; public when a published product uses it, otherwise owner, product seller or thread participant only",
+        "tags": [
+          "Uploads"
+        ],
+        "x-srs": [
+          "SEL-01",
+          "MSG-02"
+        ],
+        "responses": {
+          "200": {
+            "description": "Image",
+            "content": {
+              "image/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/sellers": {
+      "get": {
+        "operationId": "listSellers",
+        "summary": "Stores on the marketplace",
+        "tags": [
+          "Seller"
+        ],
+        "x-srs": [
+          "SEL-03"
+        ],
+        "responses": {
+          "200": {
+            "description": "Sellers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Seller"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sellers/{id}": {
+      "get": {
+        "operationId": "getSeller",
+        "summary": "One store",
+        "tags": [
+          "Seller"
+        ],
+        "x-srs": [
+          "SEL-03"
+        ],
+        "responses": {
+          "200": {
+            "description": "Seller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Seller"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/seller/products": {
+      "get": {
+        "operationId": "listSellerProducts",
+        "summary": "The caller's own products by status, with counts",
+        "tags": [
+          "Seller"
+        ],
+        "x-srs": [
+          "SEL-01",
+          "SEL-02",
+          "SEL-03"
+        ],
+        "responses": {
+          "200": {
+            "description": "Products and counts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SellerProduct"
+                      }
+                    },
+                    "counts": {
+                      "type": "object",
+                      "properties": {
+                        "all": {
+                          "type": "integer"
+                        },
+                        "published": {
+                          "type": "integer"
+                        },
+                        "draft": {
+                          "type": "integer"
+                        },
+                        "trash": {
+                          "type": "integer"
+                        },
+                        "lowStock": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "published",
+                "draft",
+                "trash"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "post": {
+        "operationId": "createSellerProduct",
+        "summary": "Add a product as draft or published",
+        "tags": [
+          "Seller"
+        ],
+        "x-srs": [
+          "SEL-01"
+        ],
+        "responses": {
+          "201": {
+            "description": "Product",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerProduct"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SellerProductInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/seller/products/{id}": {
+      "get": {
+        "operationId": "getSellerProduct",
+        "summary": "One of your products (403 not_owner for another seller)",
+        "tags": [
+          "Seller"
+        ],
+        "x-srs": [
+          "SEL-01",
+          "SEL-03"
+        ],
+        "responses": {
+          "200": {
+            "description": "Product",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerProduct"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ]
+      },
+      "patch": {
+        "operationId": "updateSellerProduct",
+        "summary": "Change your product; publishing re-runs validation",
+        "tags": [
+          "Seller"
+        ],
+        "x-srs": [
+          "SEL-01",
+          "SEL-03"
+        ],
+        "responses": {
+          "200": {
+            "description": "Product",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerProduct"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SellerProductInput"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteSellerProduct",
+        "summary": "Move to Trash (or delete for good) after typing the SKU",
+        "tags": [
+          "Seller"
+        ],
+        "x-srs": [
+          "SEL-02",
+          "SEL-03"
+        ],
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "trash",
+                        "deleted"
+                      ]
+                    },
+                    "removedFromCarts": {
+                      "type": "integer"
+                    },
+                    "removedFromSaved": {
+                      "type": "integer"
+                    },
+                    "openOrders": {
+                      "type": "integer"
+                    },
+                    "product": {
+                      "$ref": "#/components/schemas/SellerProduct"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "confirm"
+                ],
+                "properties": {
+                  "confirm": {
+                    "type": "string",
+                    "description": "The product SKU, any case"
+                  },
+                  "permanent": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/seller/products/{id}/impact": {
+      "get": {
+        "operationId": "getDeleteImpact",
+        "summary": "Carts, saved lists, wishlists and open orders that hold the product",
+        "tags": [
+          "Seller"
+        ],
+        "x-srs": [
+          "SEL-02"
+        ],
+        "responses": {
+          "200": {
+            "description": "Impact",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "carts": {
+                      "type": "integer"
+                    },
+                    "savedForLater": {
+                      "type": "integer"
+                    },
+                    "wishlists": {
+                      "type": "integer"
+                    },
+                    "openOrders": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ]
+      }
+    },
+    "/seller/products/{id}/restore": {
+      "post": {
+        "operationId": "restoreSellerProduct",
+        "summary": "Undo a delete within 30 days",
+        "tags": [
+          "Seller"
+        ],
+        "x-srs": [
+          "SEL-02"
+        ],
+        "responses": {
+          "200": {
+            "description": "Product",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerProduct"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ]
+      }
+    },
+    "/seller/orders": {
+      "get": {
+        "operationId": "listSellerOrders",
+        "summary": "Orders that include your products",
+        "tags": [
+          "Seller"
+        ],
+        "x-srs": [
+          "SEL-03"
+        ],
+        "responses": {
+          "200": {
+            "description": "Orders"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/messages/threads": {
+      "get": {
+        "operationId": "listThreads",
+        "summary": "Your conversations",
+        "tags": [
+          "Messages"
+        ],
+        "x-srs": [
+          "MSG-02"
+        ],
+        "responses": {
+          "200": {
+            "description": "Threads",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "unread": {
+                      "type": "integer"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Thread"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "unread",
+                "support",
+                "sellers",
+                "resolved"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "post": {
+        "operationId": "createThread",
+        "summary": "Start a conversation with a seller or support, optionally about an order or product",
+        "tags": [
+          "Messages"
+        ],
+        "x-srs": [
+          "MSG-02"
+        ],
+        "responses": {
+          "201": {
+            "description": "Thread",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "seller",
+                      "support"
+                    ]
+                  },
+                  "sellerId": {
+                    "type": "string"
+                  },
+                  "productId": {
+                    "type": "integer"
+                  },
+                  "orderId": {
+                    "type": "string"
+                  },
+                  "subject": {
+                    "type": "string"
+                  },
+                  "body": {
+                    "type": "string"
+                  },
+                  "attachments": {
+                    "type": "array",
+                    "maxItems": 4,
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/messages/threads/{id}": {
+      "get": {
+        "operationId": "getThread",
+        "summary": "One conversation with messages and order context; marks it read",
+        "tags": [
+          "Messages"
+        ],
+        "x-srs": [
+          "MSG-02"
+        ],
+        "responses": {
+          "200": {
+            "description": "Thread",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Thread id, e.g. THR-1"
+          }
+        ]
+      },
+      "patch": {
+        "operationId": "updateThread",
+        "summary": "Resolve or reopen",
+        "tags": [
+          "Messages"
+        ],
+        "x-srs": [
+          "MSG-02"
+        ],
+        "responses": {
+          "200": {
+            "description": "Thread",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Thread id, e.g. THR-1"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "status"
+                ],
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "open",
+                      "resolved"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/messages/threads/{id}/messages": {
+      "post": {
+        "operationId": "sendMessage",
+        "summary": "Reply, with up to 4 uploaded images",
+        "tags": [
+          "Messages"
+        ],
+        "x-srs": [
+          "MSG-02"
+        ],
+        "responses": {
+          "201": {
+            "description": "Thread",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Thread id, e.g. THR-1"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "body": {
+                    "type": "string"
+                  },
+                  "attachments": {
+                    "type": "array",
+                    "maxItems": 4,
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/messages/threads/{id}/read": {
+      "post": {
+        "operationId": "markThreadRead",
+        "summary": "Mark read, or unread with {read:false}",
+        "tags": [
+          "Messages"
+        ],
+        "x-srs": [
+          "MSG-02"
+        ],
+        "responses": {
+          "200": {
+            "description": "Thread"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Thread id, e.g. THR-1"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "read": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/messages/unread": {
+      "get": {
+        "operationId": "getUnread",
+        "summary": "Unread message count for the header badge",
+        "tags": [
+          "Messages"
+        ],
+        "x-srs": [
+          "MSG-02"
+        ],
+        "responses": {
+          "200": {
+            "description": "Count",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "count": {
+                      "type": "integer"
+                    },
+                    "threads": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/messages/read-all": {
+      "post": {
+        "operationId": "markAllRead",
+        "summary": "Mark every conversation read",
+        "tags": [
+          "Messages"
+        ],
+        "x-srs": [
+          "MSG-02"
+        ],
+        "responses": {
+          "200": {
+            "description": "Done"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/me/disruptions": {
+      "get": {
+        "operationId": "getDisruptions",
+        "summary": "Your practice-mode disruptions (all off by default)",
+        "tags": [
+          "Disruptions"
+        ],
+        "x-srs": [
+          "DIS-01"
+        ],
+        "responses": {
+          "200": {
+            "description": "Disruptions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Disruptions"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "put": {
+        "operationId": "setDisruptions",
+        "summary": "Turn disruptions on or off for your account",
+        "tags": [
+          "Disruptions"
+        ],
+        "x-srs": [
+          "DIS-01"
+        ],
+        "responses": {
+          "200": {
+            "description": "Disruptions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Disruptions"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Disruptions"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/login": {
+      "post": {
+        "operationId": "login",
+        "summary": "Sign in. With the login-rate-limit disruption on, 5 failures in 10 minutes lock sign-in for 5 minutes",
+        "tags": [
+          "Disruptions"
+        ],
+        "x-srs": [
+          "DIS-01"
+        ],
+        "responses": {
+          "200": {
+            "description": "Token and user"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "423": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "description": "Rate limited (DIS-01). Error has code login_rate_limited, retryAfterSeconds and retryAt.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "x-vortex-disrupt",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Comma-separated disruptions for this request, e.g. login-rate-limit"
+          },
+          {
+            "name": "x-vortex-mode",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "store",
+                "practice"
+              ]
+            },
+            "description": "store turns every disruption off"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "username",
+                  "password"
+                ],
+                "properties": {
+                  "username": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "User": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "avatar": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "guest": {
+            "type": "boolean",
+            "description": "Present and true only for guest sessions"
+          }
+        }
+      },
+      "Product": {
+        "type": "object",
+        "required": [
+          "id",
+          "sku",
+          "name",
+          "category",
+          "price",
+          "stock"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "Electronics",
+              "Books",
+              "Home",
+              "Toys",
+              "Fashion",
+              "Sports",
+              "Beauty",
+              "Garden"
+            ]
+          },
+          "brand": {
+            "type": "string"
+          },
+          "price": {
+            "type": "number"
+          },
+          "originalPrice": {
+            "type": "number"
+          },
+          "stock": {
+            "type": "integer"
+          },
+          "rating": {
+            "type": "number"
+          },
+          "reviewCount": {
+            "type": "integer"
+          },
+          "onSale": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Facets": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer"
+          },
+          "category": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacetValue"
+            }
+          },
+          "brand": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacetValue"
+            }
+          },
+          "onSale": {
+            "type": "integer"
+          },
+          "inStock": {
+            "type": "integer"
+          }
+        }
+      },
+      "FacetValue": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer"
+          }
+        }
+      },
+      "Suggestions": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "suggestions": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "category": {
+                  "type": "string"
+                },
+                "price": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "didYouMean": {
+            "type": "string",
+            "description": "Only when nothing matched and a close catalog word exists"
+          }
+        }
+      },
+      "CartLine": {
+        "type": "object",
+        "properties": {
+          "lineId": {
+            "type": "string"
+          },
+          "productId": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "price": {
+            "type": "number"
+          },
+          "qty": {
+            "type": "integer"
+          },
+          "variant": {
+            "type": "object",
+            "nullable": true
+          },
+          "stock": {
+            "type": "integer"
+          },
+          "lineTotal": {
+            "type": "number"
+          }
+        }
+      },
+      "Cart": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CartLine"
+            }
+          },
+          "count": {
+            "type": "integer"
+          },
+          "subtotal": {
+            "type": "number"
+          },
+          "discount": {
+            "type": "number"
+          },
+          "coupon": {
+            "type": "string",
+            "nullable": true
+          },
+          "couponLabel": {
+            "type": "string",
+            "nullable": true
+          },
+          "couponError": {
+            "type": "string",
+            "nullable": true
+          },
+          "shippingMethod": {
+            "type": "string"
+          },
+          "shipping": {
+            "type": "number"
+          },
+          "tax": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "priceChanges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "lineId": {
+                  "type": "string"
+                },
+                "productId": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "oldPrice": {
+                  "type": "number"
+                },
+                "newPrice": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "saved": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/CartLine"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "savedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "AddressInput": {
+        "type": "object",
+        "required": [
+          "fullName",
+          "line1",
+          "city",
+          "country",
+          "state",
+          "zip",
+          "phone"
+        ],
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 30
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "line1": {
+            "type": "string"
+          },
+          "line2": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string",
+            "enum": [
+              "IN",
+              "US",
+              "UK"
+            ]
+          },
+          "state": {
+            "type": "string"
+          },
+          "zip": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string",
+            "pattern": "^\\d{10}$"
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "email": {
+            "type": "string",
+            "description": "Checkout only: required for guest sessions"
+          }
+        }
+      },
+      "SavedAddress": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AddressInput"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "SavedCard": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "brand": {
+            "type": "string"
+          },
+          "last4": {
+            "type": "string",
+            "pattern": "^\\d{4}$"
+          },
+          "expiry": {
+            "type": "string"
+          },
+          "cardName": {
+            "type": "string"
+          },
+          "addedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CheckoutRequest": {
+        "type": "object",
+        "required": [
+          "address",
+          "payment"
+        ],
+        "properties": {
+          "address": {
+            "$ref": "#/components/schemas/AddressInput"
+          },
+          "acceptTerms": {
+            "type": "boolean"
+          },
+          "payment": {
+            "type": "object",
+            "description": "method defaults to card. upi needs an Indian address; cod is limited to orders up to $500.",
+            "properties": {
+              "method": {
+                "type": "string",
+                "enum": [
+                  "card",
+                  "wallet",
+                  "upi",
+                  "cod"
+                ]
+              },
+              "cardNumber": {
+                "type": "string"
+              },
+              "expiry": {
+                "type": "string"
+              },
+              "cvv": {
+                "type": "string"
+              },
+              "cardName": {
+                "type": "string"
+              },
+              "saveCard": {
+                "type": "boolean"
+              },
+              "walletEmail": {
+                "type": "string"
+              },
+              "upiId": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "Payment": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string",
+            "enum": [
+              "card",
+              "wallet",
+              "upi",
+              "cod"
+            ]
+          },
+          "brand": {
+            "type": "string"
+          },
+          "last4": {
+            "type": "string"
+          },
+          "account": {
+            "type": "string"
+          },
+          "upiId": {
+            "type": "string"
+          },
+          "dueOnDelivery": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Refund": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "cancellation",
+              "return"
+            ]
+          },
+          "returnId": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "lineId",
+                "qty"
+              ],
+              "properties": {
+                "lineId": {
+                  "type": "string"
+                },
+                "qty": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "minItems": 1
+          },
+          "amount": {
+            "type": "number"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Return": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "Requested",
+              "Approved",
+              "Refunded",
+              "Rejected"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "lineId",
+                "qty"
+              ],
+              "properties": {
+                "lineId": {
+                  "type": "string"
+                },
+                "qty": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "minItems": 1
+          },
+          "amount": {
+            "type": "number"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Order": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "Placed",
+              "Processing",
+              "Shipped",
+              "Delivered",
+              "Cancelled"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/CartLine"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "cancelledQty": {
+                      "type": "integer"
+                    },
+                    "returnedQty": {
+                      "type": "integer"
+                    },
+                    "returnRequestedQty": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "subtotal": {
+            "type": "number"
+          },
+          "discount": {
+            "type": "number"
+          },
+          "shipping": {
+            "type": "number"
+          },
+          "tax": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "payment": {
+            "$ref": "#/components/schemas/Payment"
+          },
+          "tracking": {
+            "type": "object",
+            "properties": {
+              "carrier": {
+                "type": "string"
+              },
+              "trackingNumber": {
+                "type": "string"
+              }
+            }
+          },
+          "refunds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Refund"
+            }
+          },
+          "refunded": {
+            "type": "number"
+          },
+          "returns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Return"
+            }
+          },
+          "guest": {
+            "type": "boolean"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        }
+      },
+      "Tracking": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "carrier": {
+            "type": "string",
+            "nullable": true
+          },
+          "trackingNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "estimatedDelivery": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "deliveredAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "location": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Dashboard": {
+        "type": "object",
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/User"
+          },
+          "orders": {
+            "type": "object",
+            "properties": {
+              "count": {
+                "type": "integer"
+              },
+              "spent": {
+                "type": "number"
+              },
+              "byStatus": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer"
+                }
+              },
+              "lastOrderAt": {
+                "type": "string",
+                "nullable": true
+              }
+            }
+          },
+          "addresses": {
+            "type": "integer"
+          },
+          "cards": {
+            "type": "integer"
+          },
+          "wishlist": {
+            "type": "integer"
+          },
+          "recentActivity": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string"
+                },
+                "at": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "link": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Upload": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "mime": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "Seller": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "initials": {
+            "type": "string"
+          },
+          "products": {
+            "type": "integer",
+            "description": "Published product count"
+          }
+        }
+      },
+      "OptionValue": {
+        "type": "object",
+        "required": [
+          "value"
+        ],
+        "properties": {
+          "value": {
+            "type": "string"
+          },
+          "price": {
+            "type": "number"
+          },
+          "stock": {
+            "type": "integer"
+          },
+          "sku": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerProductInput": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 120
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "At least 10 characters to publish"
+          },
+          "category": {
+            "type": "string"
+          },
+          "brand": {
+            "type": "string"
+          },
+          "images": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "string"
+            },
+            "description": "Upload ids; at least one to publish"
+          },
+          "price": {
+            "type": "number"
+          },
+          "compareAtPrice": {
+            "type": "number"
+          },
+          "cost": {
+            "type": "number"
+          },
+          "sku": {
+            "type": "string",
+            "pattern": "^[A-Z0-9][A-Z0-9-]{2,23}$"
+          },
+          "stock": {
+            "type": "integer"
+          },
+          "lowStockAt": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 999
+          },
+          "options": {
+            "type": "array",
+            "maxItems": 1,
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "values": {
+                  "type": "array",
+                  "maxItems": 10,
+                  "items": {
+                    "$ref": "#/components/schemas/OptionValue"
+                  }
+                }
+              }
+            }
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "published"
+            ]
+          }
+        }
+      },
+      "SellerProduct": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Product"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "sellerId": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "draft",
+                  "published",
+                  "trash"
+                ]
+              },
+              "cost": {
+                "type": "number"
+              },
+              "margin": {
+                "type": "object",
+                "nullable": true,
+                "properties": {
+                  "percent": {
+                    "type": "number"
+                  },
+                  "profit": {
+                    "type": "number"
+                  }
+                }
+              },
+              "imageUrls": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "readiness": {
+                "type": "object",
+                "properties": {
+                  "done": {
+                    "type": "integer"
+                  },
+                  "total": {
+                    "type": "integer"
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                }
+              },
+              "purgeAt": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+              },
+              "daysLeft": {
+                "type": "integer",
+                "nullable": true
+              }
+            }
+          }
+        ]
+      },
+      "Message": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "buyer",
+              "seller",
+              "support",
+              "system"
+            ]
+          },
+          "body": {
+            "type": "string"
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Upload"
+            }
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Thread": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "seller",
+              "support"
+            ]
+          },
+          "subject": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "resolved"
+            ]
+          },
+          "unread": {
+            "type": "integer"
+          },
+          "order": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "total": {
+                "type": "number"
+              },
+              "createdAt": {
+                "type": "string"
+              },
+              "itemCount": {
+                "type": "integer"
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "tracking": {
+                "type": "object",
+                "nullable": true
+              }
+            }
+          },
+          "product": {
+            "type": "object",
+            "nullable": true
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Message"
+            }
+          }
+        }
+      },
+      "Disruptions": {
+        "type": "object",
+        "properties": {
+          "loginRateLimit": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "responses": {
+      "Error": {
+        "description": "Error",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    }
+  }
+}
