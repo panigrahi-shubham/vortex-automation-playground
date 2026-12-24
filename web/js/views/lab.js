@@ -62,7 +62,7 @@ export async function render(el, { params = [], query = new URLSearchParams(), i
   const filters = new URLSearchParams(query);
   const backLink = '/lab' + (filters.size ? `?${filters}` : '');
   el.innerHTML = `<div class="page-head qa-page-head"><div><h1>UI Lab</h1><p>Practice browser testing with procurement forms, shipment layouts and interactive components.</p></div>
-    ${cardId ? `<a class="btn secondary sm" href="${esc(backLink)}">Back to all cards</a>` : '<a class="btn secondary sm" href="/docs">API practice →</a>'}</div>
+    ${cardId ? `<a class="btn secondary sm" href="${esc(backLink)}">Back to all cards</a>` : '<div class="row"><a class="btn secondary sm" href="/interview">Interview prep</a><a class="btn secondary sm" href="/docs">API practice →</a></div>'}</div>
     ${cardId ? '' : `<section class="qa-marathon-invite" aria-labelledby="qa-marathon-title">
       <div><h2 id="qa-marathon-title">Level 1 Playwright marathon</h2><p>Work through seven browser exercises with live step checks and saved progress.</p></div>
       <a class="btn" href="/lab/marathon${esc(location.search)}">Open marathon</a>

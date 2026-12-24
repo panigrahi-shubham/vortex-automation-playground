@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Pay with MockPay</title>
+<style>
+  *{box-sizing:border-box} [hidden]{display:none!important}
+  body{margin:0;font:16px/1.5 system-ui,'Segoe UI',sans-serif;background:#fff;color:#1b1f3b}
+  .test{margin:0;background:#1b1f3b;color:#fff;text-align:center;padding:9px 16px;font-size:14px}
+  .shell{display:grid;grid-template-columns:1fr 1fr;min-height:calc(100vh - 39px)}
+  .order{background:#eceffc;padding:56px max(24px,5vw) 40px;display:flex;flex-direction:column;align-items:flex-end}
+  .order>div,.pay>div{width:100%;max-width:400px}
+  .logo{font-weight:800;font-size:20px;letter-spacing:-.02em} .logo span{color:#4338ca}
+  .amount{font-size:44px;font-weight:700;letter-spacing:-.03em;line-height:1.1;margin:6px 0 28px}
+  .to{margin:44px 0 0;color:#464b6b} dl{display:grid;grid-template-columns:auto 1fr;gap:8px 20px;margin:0;font-size:14px} dt{color:#464b6b} dd{margin:0;text-align:right}
+  .pay{padding:56px max(24px,5vw) 40px} h1{font-size:22px;margin:0 0 20px;letter-spacing:-.01em}
+  fieldset{border:0;padding:0;margin:0 0 20px;display:flex;gap:10px} legend{font-weight:600;margin-bottom:6px;font-size:14px}
+  .choice{flex:1;border:1px solid #9aa0c3;border-radius:8px;padding:11px 14px;cursor:pointer;display:flex;gap:9px;align-items:center;font-weight:600} .choice:has(:checked){border-color:#4338ca;box-shadow:0 0 0 1px #4338ca}
+  input[type=radio]{accent-color:#4338ca;width:17px;height:17px;margin:0}
+  label.l{display:block;font-weight:600;font-size:14px;margin:0 0 5px} .f{margin-bottom:14px} .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .f input{font:inherit;width:100%;padding:11px 12px;border:1px solid #8288ad;border-radius:8px;color:inherit;background:#fff} .f input[aria-invalid=true]{border-color:#b42318}
+  .err{color:#b42318;font-size:14px;margin:4px 0 0} .err:empty{display:none}
+  .alert{background:#fdecea;color:#8f1d14;border-radius:8px;padding:11px 14px;margin:0 0 16px}
+  button{font:inherit;font-weight:600;border-radius:8px;cursor:pointer;padding:12px 16px;border:1px solid transparent} button:disabled{opacity:.6;cursor:default}
+  .primary{width:100%;background:#4338ca;color:#fff} .primary:hover:not(:disabled){background:#372da8} .plain{width:100%;margin-top:8px;background:none;color:#4338ca}
+  :focus-visible{outline:3px solid #a5a0f0;outline-offset:2px}
+  details{margin-top:24px;font-size:14px;border-top:1px solid #d5d8ea;padding-top:14px} summary{cursor:pointer;font-weight:600} table{border-collapse:collapse;width:100%;margin-top:8px} td{padding:5px 0;vertical-align:top} td:first-child{font-family:ui-monospace,Consolas,monospace;padding-right:12px;white-space:nowrap}
+  @media(max-width:760px){.shell{grid-template-columns:1fr;min-height:0}.order{padding:24px;align-items:center}.to{margin-top:20px}.amount{font-size:36px;margin-bottom:16px}.pay{padding:28px 24px}.pay>div{margin:auto}}
+</style></head>
+<body>
+  <p class="test" data-testid="mockpay-test-mode"><strong>Test mode.</strong> This is a fake payment page. Never enter a real card.</p>
+  <div class="shell">
+    <section class="order" aria-label="Payment summary"><div>
+      <div class="logo">Mock<span>Pay</span></div>
+      <p class="to">Pay <strong id="merchant">VORTEX</strong></p>
+      <p class="amount" id="amount" data-testid="mockpay-amount">…</p>
+      <dl><dt>Reference</dt><dd id="reference" data-testid="mockpay-reference"></dd><dt>Expires</dt><dd id="expires"></dd></dl>
+    </div></section>
+    <main class="pay"><div>
+      <h1 id="title" tabindex="-1">Choose how to pay</h1>
+      <p class="alert" id="alert" role="alert" data-testid="mockpay-error" hidden></p>
+      <form id="pay" novalidate hidden data-testid="mockpay-form">
+        <fieldset><legend>Payment method</legend>
+          <label class="choice"><input type="radio" name="method" value="card" checked data-testid="mockpay-method-card"> Card</label>
+          <label class="choice"><input type="radio" name="method" value="upi" data-testid="mockpay-method-upi"> UPI</label></fieldset>
+        <div id="card-fields">
+          <div class="f"><label class="l" for="cardNumber">Card number</label><input id="cardNumber" inputmode="numeric" autocomplete="off" maxlength="23" placeholder="4242 4242 4242 4242" aria-describedby="cardNumber-error" data-testid="mockpay-card"><p class="err" id="cardNumber-error"></p></div>
+          <div class="two"><div class="f"><label class="l" for="expiry">Expiry (MM/YY)</label><input id="expiry" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="12/30" aria-describedby="expiry-error" data-testid="mockpay-expiry"><p class="err" id="expiry-error"></p></div>
+          <div class="f"><label class="l" for="cvv">CVV</label><input id="cvv" type="password" inputmode="numeric" autocomplete="off" maxlength="3" aria-describedby="cvv-error" data-testid="mockpay-cvv"><p class="err" id="cvv-error"></p></div></div>
+        </div>
+        <div id="upi-fields" hidden><div class="f"><label class="l" for="upiId">UPI ID</label><input id="upiId" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="success@mockpay" aria-describedby="upiId-error" data-testid="mockpay-upi"><p class="err" id="upiId-error"></p></div></div>
+        <button class="primary" data-testid="mockpay-pay">Pay</button>
+      </form>
+      <form id="otp" novalidate hidden data-testid="mockpay-otp-form">
+        <p>Your bank wants to check it's you. The test code is <strong>123456</strong>.</p>
+        <div class="f"><label class="l" for="code">Verification code</label><input id="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" aria-describedby="code-error" data-testid="mockpay-code"><p class="err" id="code-error" role="alert"></p></div>
+        <button class="primary" data-testid="mockpay-confirm">Verify and pay</button>
+      </form>
+      <button type="button" class="plain" id="cancel" hidden data-testid="mockpay-cancel">Cancel and return to VORTEX</button>
+      <a id="back" hidden data-testid="mockpay-back">Return to VORTEX</a>
+      <details id="cards" hidden><summary>Test cards and UPI IDs</summary><table><tbody>
+        <tr><td>4242 4242 4242 4242</td><td>Approved</td></tr><tr><td>5555 5555 5555 4444</td><td>Approved (Mastercard)</td></tr>
+        <tr><td>4000 0027 6000 3184</td><td>Asks for a code</td></tr><tr><td>4000 0000 0000 0002</td><td>Declined</td></tr>
+        <tr><td>4000 0000 0000 9995</td><td>Insufficient funds</td></tr><tr><td>4000 0000 0000 0119</td><td>Bank does not respond</td></tr>
+        <tr><td>success@mockpay</td><td>Approved</td></tr><tr><td>pending@mockpay</td><td>Approved after 4 seconds</td></tr><tr><td>fail@mockpay</td><td>Declined</td></tr>
+      </tbody></table><p>Use any future expiry date and any 3-digit CVV. Three declines end the payment.</p></details>
+    </div></main>
+  </div>
+  <script>
+    const $ = id => document.getElementById(id);
+    const base = '/api/mockpay/sessions/' + encodeURIComponent(location.pathname.split('/').pop());
+    const money = n => '$' + Number(n).toFixed(2);
+    const NAMES = ['cardNumber', 'expiry', 'cvv', 'upiId'];
+    async function call(path, body) {
+      const r = await fetch(base + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+      const data = await r.json().catch(() => ({}));
+      return { ok: r.ok, status: r.status, data };
+    }
+    function alertText(text) { $('alert').textContent = text || ''; $('alert').hidden = !text; }
+    function closed(title, returnUrl) {
+      for (const id of ['pay', 'otp', 'cancel', 'cards']) $(id).hidden = true;
+      $('title').textContent = title;
+      if (returnUrl) { $('back').href = returnUrl; $('back').hidden = false; }
+    }
+    function step(name) {
+      $('pay').hidden = name !== 'pay'; $('otp').hidden = name !== 'otp'; $('cancel').hidden = false; $('cards').hidden = name !== 'pay';
+      $('title').textContent = name === 'otp' ? 'Verify your payment' : 'Choose how to pay';
+    }
+    function showFields(fields = {}) {
+      let first;
+      for (const n of NAMES) { $(n + '-error').textContent = fields[n] || ''; if (fields[n]) { $(n).setAttribute('aria-invalid', 'true'); first ||= $(n); } else $(n).removeAttribute('aria-invalid'); }
+      first?.focus();
+    }
+    async function send(button, label, path, body) {
+      const buttons = document.querySelectorAll('button'), before = button.textContent;
+      buttons.forEach(b => (b.disabled = true)); button.textContent = label; alertText('');
+      let r;
+      try { r = await call(path, body); } catch { r = { ok: false, status: 0, data: { error: 'Network error. Check your connection and try again.' } }; }
+      const leave = r.data.returnUrl;
+      if (leave) { location.assign(leave); return r; }
+      buttons.forEach(b => (b.disabled = false)); button.textContent = before;
+      return r;
+    }
+    $('pay').onchange = () => { const upi = $('pay').elements.method.value === 'upi'; $('card-fields').hidden = upi; $('upi-fields').hidden = !upi; showFields(); };
+    $('cardNumber').oninput = e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 19).replace(/(.{4})(?=.)/g, '$1 '); };
+    $('expiry').oninput = e => { const v = e.target.value.replace(/\D/g, '').slice(0, 4); e.target.value = v.length > 2 ? v.slice(0, 2) + '/' + v.slice(2) : v; };
+    $('pay').onsubmit = async e => {
+      e.preventDefault(); showFields();
+      const method = $('pay').elements.method.value;
+      const body = method === 'upi' ? { method, upiId: $('upiId').value } : { method, cardNumber: $('cardNumber').value, expiry: $('expiry').value, cvv: $('cvv').value };
+      const r = await send(document.querySelector('#pay .primary'), 'Processing…', '/pay', body);
+      if (r.data.returnUrl) return;
+      if (r.data.status === 'requires_code') { step('otp'); $('code').value = ''; $('code').focus(); return; }
+      if (r.data.fields) return showFields(r.data.fields);
+      const left = r.data.attemptsLeft;
+      alertText(r.data.error + (left ? `. ${left} ${left === 1 ? 'try' : 'tries'} left.` : ''));
+    };
+    $('otp').onsubmit = async e => {
+      e.preventDefault(); $('code-error').textContent = '';
+      const r = await send(document.querySelector('#otp .primary'), 'Checking…', '/confirm', { code: $('code').value.trim() });
+      if (r.data.returnUrl) return;
+      if (r.status === 402) { step('pay'); alertText(r.data.error); return; }
+      $('code-error').textContent = r.data.error || ''; $('code').focus();
+    };
+    $('cancel').onclick = () => send($('cancel'), 'Cancelling…', '/cancel', {});
+    (async () => {
+      let r;
+      try { r = await call(''); } catch { return closed('Could not load this payment. Refresh to try again.'); }
+      if (!r.ok) return closed(r.status === 404 ? 'Payment session not found' : r.data.error || 'Could not load this payment', '/cart');
+      const s = r.data;
+      $('merchant').textContent = s.merchant; $('amount').textContent = money(s.amount); $('reference').textContent = s.reference;
+      $('expires').textContent = new Date(s.expiresAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+      document.querySelector('#pay .primary').textContent = 'Pay ' + money(s.amount);
+      if (s.status !== 'open') return closed(s.status === 'expired' ? 'This payment has expired' : `This payment is already ${s.status}`, s.returnUrl);
+      step(s.awaitingCode ? 'otp' : 'pay');
+    })();
+  </script>
+</body></html>

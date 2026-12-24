@@ -31,6 +31,7 @@ export function setAuth(token, user) {
 
 /* ---------------- HTML helpers ---------------- */
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export const icon = (name, cls = '') => `<svg class="icon ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 export const money = n => '$' + (+n || 0).toFixed(2);
 export const fmtDate = iso => new Date(iso).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 export function stars(rating, count) {
@@ -39,12 +40,8 @@ export function stars(rating, count) {
 }
 export function setTitle(t) { document.title = t ? `${t} · VORTEX` : 'VORTEX · AUTOMATION PLAYGROUND'; }
 
-const CAT_COLORS = {
-  Electronics: ['#0e7490', '#cffafe'], Books: ['#6d28d9', '#ede9fe'], Home: ['#b45309', '#fef3c7'],
-  Toys: ['#be123c', '#ffe4e6'], Fashion: ['#15803d', '#dcfce7'],
-  Sports: ['#1d4ed8', '#dbeafe'], Beauty: ['#a21caf', '#fae8ff'], Garden: ['#4d7c0f', '#ecfccb']
-};
-/** Local catalog photos with deterministic SVG placeholders for custom products. */
+const CATEGORY_ICONS = ['Electronics', 'Books', 'Home', 'Toys', 'Fashion', 'Sports', 'Beauty', 'Garden'];
+/** Local catalog photos with an SVG stand-in for products that have none. */
 export function productImage(p, variant = 0) {
   // SRS SEL-01: seller photos (published products only; the server refuses the rest)
   if (p.images && p.images.length) {
@@ -53,18 +50,12 @@ export function productImage(p, variant = 0) {
   }
   const photo = catalogPhoto(p.name);
   if (photo) return `<img class="vortex-product-photo vortex-photo-view-${variant}" src="${photo}" alt="${esc(p.name)}${variant ? ` view ${variant + 1}` : ''}" aria-label="${esc(p.name)}${variant ? ` view ${variant + 1}` : ''}" width="480" height="480" loading="lazy" decoding="async">`;
-  const [dark, light] = CAT_COLORS[p.category] || ['#44403c', '#f5f5f4'];
-  const initials = esc(p.name.replace(/[^A-Za-z0-9 ]/g, '').split(' ').filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase());
-  const seed = (p.id * 37 + variant * 11) % 100;
-  const shapes = [
-    `<circle cx="${140 + seed}" cy="150" r="${70 + (seed % 25)}" fill="${dark}" opacity=".16"/><circle cx="${250 - seed / 2}" cy="${110 + seed / 3}" r="44" fill="${dark}" opacity=".22"/>`,
-    `<rect x="${90 + seed / 2}" y="70" width="170" height="170" rx="26" fill="${dark}" opacity=".15" transform="rotate(${seed - 50} 200 150)"/>`,
-    `<path d="M${60 + seed} 240 L200 ${50 + seed / 2} L${340 - seed / 3} 240 Z" fill="${dark}" opacity=".15"/>`
-  ];
-  return `<svg viewBox="0 0 400 300" role="img" aria-label="${esc(p.name)}${variant ? ` view ${variant + 1}` : ''}" xmlns="http://www.w3.org/2000/svg">
-    <rect width="400" height="300" fill="${light}"/>${shapes[(p.id + variant) % 3]}
-    <text x="200" y="172" text-anchor="middle" font-family="ui-sans-serif,system-ui,Arial" font-size="64" font-weight="800" fill="${dark}">${initials}</text>
-    <text x="200" y="210" text-anchor="middle" font-family="ui-monospace,monospace" font-size="13" fill="${dark}" opacity=".7">${esc(p.sku || '')}</text></svg>`;
+  // No photo: the category's icon on the same studio backdrop as the photos. Gallery views differ in size and tilt.
+  const glyph = CATEGORY_ICONS.includes(p.category) ? `cat-${p.category.toLowerCase()}` : 'tag';
+  const size = [150, 210, 120][variant % 3], tilt = [0, -12, 8][variant % 3];
+  return `<svg class="product-stand-in" viewBox="0 0 400 400" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${esc(p.name)}${variant ? ` view ${variant + 1}` : ''}" xmlns="http://www.w3.org/2000/svg">
+    <rect class="backdrop" width="400" height="400"/><ellipse class="shadow" cx="200" cy="${200 + size * .56}" rx="${size * .5}" ry="${size * .05}"/>
+    <g class="glyph" transform="rotate(${tilt} 200 200)"><use href="#i-${glyph}" x="${200 - size / 2}" y="${200 - size / 2}" width="${size}" height="${size}"/></g></svg>`;
 }
 
 /* ---------------- API client ---------------- */

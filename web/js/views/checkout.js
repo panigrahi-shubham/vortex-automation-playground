@@ -1,4 +1,4 @@
-import { $, $$, api, esc, money, toast, state, requireAuth, setTitle, setCartCount, navigate, field, showErrors, clearErrors, busy, getMeta, openModal, isDatabaseMode, setAuth, formAlert } from '../core.js';
+import { $, $$, api, esc, money, toast, state, requireAuth, setTitle, setCartCount, navigate, field, showErrors, clearErrors, busy, getMeta, openModal, isDatabaseMode, setAuth, formAlert, refreshCounts } from '../core.js';
 import { deliveryEstimates, formatWindow, shortDate } from '../product-details.js';
 import { t } from '../locale.js';
 
@@ -159,7 +159,7 @@ function delivery(body, { meta, cart, d, el, isCurrent }) {
 
 /* ---------- step 3: payment ---------- */
 const TEST_CARDS = [['4242 4242 4242 4242', 'Success'], ['4000 0027 6000 3184', '3-D Secure challenge'], ['4000 0000 0000 0002', 'Declined'], ['4000 0000 0000 9995', 'Insufficient funds'], ['4000 0000 0000 0069', 'Expired card (bank)']];
-const METHODS = [['card', 'Credit or debit card'], ['wallet', 'Vortex Pay wallet'], ['upi', 'UPI (India only)'], ['cod', 'Cash on delivery']];
+const METHODS = [['card', 'Credit or debit card'], ['gateway', 'MockPay secure page (card or UPI)'], ['wallet', 'Vortex Pay wallet'], ['upi', 'UPI (India only)'], ['cod', 'Cash on delivery']];
 function paymentStep(body, { cart, d }) {
   const p = payment || {};
   const method = p.method || 'card';
@@ -175,6 +175,9 @@ function paymentStep(body, { cart, d }) {
         const why = id === 'upi' ? t("Only for delivery addresses in India") : t("Only for orders up to $500");
         return `<label class="radio-card" data-testid="method-${id}"><input type="radio" name="method" value="${id}" ${method === id ? 'checked' : ''} ${off ? 'disabled' : ''} ${off ? `aria-describedby="why-${id}"` : ''}> <span>${t(label)}</span>${off ? `<span class="small muted" id="why-${id}">${why}</span>` : ''}</label>`;
       }).join('')}</fieldset>` : ''}
+    <div data-method-panel="gateway" ${method === 'gateway' ? '' : 'hidden'}><form id="gateway-form" novalidate data-testid="gateway-form">
+      <p data-testid="gateway-note">${t("You will pay on MockPay's own page, then come back here. It is a fake gateway: no money moves.")}</p>
+      <div class="spread"><a href="/checkout/delivery">${t("← Back")}</a><button class="btn" data-testid="continue-review-gateway">${t("Review order")}</button></div></form></div>
     <div data-method-panel="wallet" ${method === 'wallet' ? '' : 'hidden'}><form id="wallet-form" novalidate data-testid="wallet-form">
       ${field({ name: 'walletEmail', label: t("Vortex Pay email"), type: 'email', value: p.walletEmail || '', testid: 'wallet-email', hint: t("Use declined@vortexpay.test to see a declined wallet."), attrs: 'autocomplete="email"' })}
       <div class="spread"><a href="/checkout/delivery">${t("← Back")}</a><button class="btn" data-testid="continue-review-wallet">${t("Review order")}</button></div></form></div>
@@ -208,6 +211,7 @@ function paymentStep(body, { cart, d }) {
   };
   simple('wallet-form', f => ({ method: 'wallet', walletEmail: f.walletEmail.value.trim() }), v => (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.walletEmail) ? {} : { walletEmail: t("Enter the email of your Vortex Pay wallet") }));
   simple('upi-form', f => ({ method: 'upi', upiId: f.upiId.value.trim() }), v => (/^[a-z0-9._-]{2,}@[a-z]{2,}$/i.test(v.upiId) ? {} : { upiId: t("Enter a UPI ID like name@bank") }));
+  simple('gateway-form', () => ({ method: 'gateway' }), () => ({}));
   simple('cod-form', () => ({ method: 'cod' }), () => ({}));
   const form = $('#payment-form', body);
   const fmt = () => {
@@ -239,6 +243,7 @@ function review(body, { meta, cart, d }) {
   const isCard = !payment.method || payment.method === 'card';
   const num = isCard ? payment.cardNumber.replace(/\s/g, '') : '';
   const payText = isCard ? `${cardBrand(num)} ${t("ending in")} <strong data-testid="card-last4">${num.slice(-4)}</strong> · ${t("expires")} ${esc(payment.expiry)}`
+    : payment.method === 'gateway' ? `<span data-testid="review-method">${t("MockPay secure page (card or UPI)")}</span>`
     : payment.method === 'wallet' ? `<span data-testid="review-method">${t("Vortex Pay wallet")}</span> · ${esc(payment.walletEmail)}`
     : payment.method === 'upi' ? `<span data-testid="review-method">UPI</span> · ${esc(payment.upiId)}`
     : `<span data-testid="review-method">${t("Cash on delivery")}</span>`;
@@ -255,7 +260,7 @@ function review(body, { meta, cart, d }) {
       ${cart.items.map(i => `<div class="spread small" style="padding:3px 0" data-testid="review-item"><span>${esc(i.name)}${i.variant ? ` (${esc(i.variant.option || `${i.variant.size}/${i.variant.color}`)})` : ''} × ${i.qty}</span><span>${money(i.lineTotal)}</span></div>`).join('')}</div>
     <form id="place-form" novalidate style="margin-top:14px">
       <div class="field" data-field="terms"><label class="check"><input type="checkbox" name="terms" data-testid="accept-terms"> ${t("I agree to the")} <a href="/terms" target="_blank" rel="noopener" data-testid="terms-link">${t("terms of sale ↗")}</a></label><p class="field-error" data-testid="terms-error"></p></div>
-      <div class="spread"><a href="/checkout/payment" data-testid="back">${t("← Back")}</a><button class="btn" data-testid="place-order">${t("Place order")} · ${money(cart.total)}</button></div>
+      <div class="spread"><a href="/checkout/payment" data-testid="back">${t("← Back")}</a><button class="btn" data-testid="place-order">${t(payment.method === 'gateway' ? "Continue to MockPay" : "Place order")} · ${money(cart.total)}</button></div>
     </form>`;
   const form = $('#place-form', body), alertBox = $('#place-alert', body), btn = $('[data-testid=place-order]', form);
   const showAlert = html => { alertBox.className = 'alert error'; alertBox.innerHTML = html; alertBox.hidden = false; alertBox.scrollIntoView({ block: 'nearest' }); };
@@ -268,6 +273,7 @@ function review(body, { meta, cart, d }) {
     await busy(btn, async () => {
       try {
         const r = await api('/checkout', { method: 'POST', headers: { 'Idempotency-Key': idempotencyKey }, body: { address: a, payment: isCard ? { ...payment, cardNumber: num } : payment, acceptTerms: form.terms.checked } });
+        if (r.status === 'requires_redirect') return location.assign(r.redirectUrl);
         if (r.status === 'requires_action') {
           const order = await threeDS(r.challengeId, cart.total);
           return done(order);
@@ -302,6 +308,37 @@ function threeDS(challengeId, total) {
     }
     window.addEventListener('message', onMsg);
   });
+}
+
+/* ================= BACK FROM MOCKPAY ================= */
+// Coming back proves nothing about the payment. The order exists only once MockPay's webhook has reached the server.
+const RETURN_TEXT = {
+  cancelled: ['Payment cancelled', 'You have not been charged. Your cart is still here.'],
+  failed: ['Payment failed', 'You have not been charged. Your cart is still here.'],
+  expired: ['This payment has expired', 'You have not been charged. Your cart is still here.'],
+  refunded: ['We refunded your payment', 'We could not complete this order.']
+};
+export async function paymentReturn(el, { query, isCurrent }) {
+  if (!requireAuth()) return;
+  const id = query.get('session') || '';
+  setTitle(t("Confirming your payment"));
+  el.innerHTML = `<div class="empty" data-testid="payment-return" data-status="processing"><h1>${t("Confirming your payment")}</h1>
+    <p role="status">${t("Waiting for MockPay to confirm. This usually takes a few seconds.")}</p></div>`;
+  const box = $('[data-testid=payment-return]', el);
+  const show = (status, title, text, actions) => { setTitle(title); box.dataset.status = status; box.innerHTML = `<h1>${esc(title)}</h1><p role="status">${esc(text)}</p><div class="row" style="justify-content:center">${actions}</div>`; };
+  const deadline = Date.now() + 20_000;
+  let p = await api(`/payments/${encodeURIComponent(id)}`, { quiet: true });
+  while (isCurrent() && p.status === 'processing' && Date.now() < deadline) {
+    await new Promise(r => setTimeout(r, 500));
+    if (isCurrent()) p = await api(`/payments/${encodeURIComponent(id)}`, { quiet: true });
+  }
+  if (!isCurrent()) return;
+  if (p.status === 'paid') { draft.clear(); payment = null; refreshCounts(); return navigate(`/checkout/complete/${p.orderId}`, { replace: true }); }
+  const cart = `<a class="btn secondary" href="/cart">${t("Back to cart")}</a>`;
+  if (p.status === 'open') return show('open', t("You have not paid yet"), t("Go back to MockPay to finish, or choose another way to pay."), `<a class="btn" href="/mockpay/${esc(p.id)}" data-testid="resume-payment">${t("Return to MockPay")}</a>${cart}`);
+  if (p.status === 'processing') return show('processing', t("Still waiting for confirmation"), t("Your order will appear in My orders once the payment is confirmed."), `<a class="btn" href="/orders">${t("My orders")}</a>`);
+  const [title, text] = RETURN_TEXT[p.status];
+  show(p.status, t(title), p.status === 'refunded' && p.error ? `${t(text)} ${p.error}.` : t(text), `<a class="btn" href="/checkout/payment" data-testid="retry-payment">${t("Try again")}</a>${cart}`);
 }
 
 /* ================= COMPLETE ================= */

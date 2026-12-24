@@ -60,6 +60,7 @@ module.exports = function registerAccountRoutes(api, { db, auth, fail, issueSess
     db.users[u] = user;
     for (const o of db.orders) if (o.username === old) o.username = u;
     for (const s of Object.values(db.sessions)) if (s.username === old) s.username = u;
+    for (const s of Object.values(db.mockpaySessions)) if (s.username === old) { s.username = u; if (s.idempotencyKey) s.idempotencyKey = `${u}:${s.idempotencyKey.slice(old.length + 1)}`; }
     for (const store of ['carts', 'wishlists']) if (db[store][old]) { db[store][u] = db[store][old]; delete db[store][old]; }
     for (const store of ['couponUses', 'idempotency']) {
       db[store] = Object.fromEntries(Object.entries(db[store] || {}).map(([k, v]) => [k.startsWith(`${old}:`) ? `${u}:${k.slice(old.length + 1)}` : k, v]));

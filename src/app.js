@@ -9,7 +9,8 @@ const app = express();
 app.disable('x-powered-by');
 const production = productionLocked();
 const { logError } = configureHttp(app, production);
-app.use(express.json({ limit: '200kb' }));
+// The MockPay webhook signature covers the exact bytes sent, so that route keeps them
+app.use(express.json({ limit: '200kb', verify: (req, _res, buf) => { if (req.originalUrl.split('?')[0] === '/api/mockpay/webhook') req.rawBody = buf; } }));
 
 // SHOPLAB_STORAGE=legacy lets the original suite run against memory even when DATABASE_URL is present.
 const legacyRequested = process.env.SHOPLAB_STORAGE === 'legacy';
@@ -100,6 +101,7 @@ app.get('/lab/frame-outer', documentRoute('frame-outer.html'));
 app.get('/lab/frame-inner', documentRoute('frame-inner.html'));
 app.get('/terms', documentRoute('terms.html'));
 app.get('/bank/3ds', documentRoute('bank-3ds.html'));
+app.get('/mockpay/:id', documentRoute('mockpay.html'));
 
 // JSON errors for /api even when body parsing fails before the router runs
 app.use((err, _req, res, next) => {

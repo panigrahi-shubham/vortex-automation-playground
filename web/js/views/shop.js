@@ -1,28 +1,36 @@
-import { $, $$, api, esc, money, stars, productImage, toast, state, isAuthed, navigate, setCartCount, refreshCounts, setTitle, errorState, isDatabaseMode } from '../core.js';
+import { $, $$, api, esc, money, icon, productImage, toast, state, isAuthed, navigate, setCartCount, refreshCounts, setTitle, errorState, isDatabaseMode } from '../core.js';
 import { t } from '../locale.js';
+import { onLiveSearch, searchTerm, setSearchTerm, focusSearch } from '../search.js';
 
 const ALL_SORTS = [['', 'Featured'], ['price_asc', 'Price: low to high'], ['price_desc', 'Price: high to low'], ['name_asc', 'Name: A–Z'], ['name_desc', 'Name: Z–A'], ['rating', 'Top rated'], ['newest', 'Newest']];
 const SORTS = () => ALL_SORTS;
 const KEYS = ['q', 'category', 'sort', 'page', 'limit', 'minPrice', 'maxPrice', 'inStock', 'minRating', 'onSale', 'brand'];
 
 /* ---------- shared card + actions (also used by wishlist / product page) ---------- */
+function cardRating(p) {
+  if (!p.reviewCount) return `<span class="rating muted">${t("No reviews yet")}</span>`;
+  return `<span class="rating" role="img" aria-label="${t("Rated {rating} out of 5, {count} reviews", { rating: p.rating, count: p.reviewCount })}">${icon('star')}${p.rating} <span class="muted">(${p.reviewCount})</span></span>`;
+}
 export function productCard(p) {
   const wished = state.wishlist.has(p.id);
+  // "In stock" is the normal case, so it is kept for screen readers and tests but not shown on every card
   const stock = p.stock === 0 ? `<span class="stock-out" data-testid="stock-status">${t("Out of stock")}</span>`
-    : p.stock <= 5 ? `<span class="stock-low" data-testid="stock-status">${t("Only {count} left", { count: p.stock })}</span>` : `<span class="small muted" data-testid="stock-status">${t("In stock")}</span>`;
-  const action = p.stock === 0 ? `<button class="btn sm" disabled data-testid="add-to-cart" aria-label="${t("{name} is out of stock", { name: esc(p.name) })}">${t("Sold out")}</button>`
-    : p.variants || p.options ? `<a class="btn sm secondary" href="/product/${p.id}" data-testid="choose-options" aria-label="${t("Choose options for {name}", { name: esc(p.name) })}">${t("Options")}</a>`
-    : `<button class="btn sm" data-add="${p.id}" data-testid="add-to-cart" aria-label="${t("Add {name} to cart", { name: esc(p.name) })}">${t("Add to cart")}</button>`;
-  return `<article class="product-card" data-testid="product-card" data-product-id="${p.id}" aria-label="${esc(p.name)}">
+    : p.stock <= 5 ? `<span class="stock-low" data-testid="stock-status">${t("Only {count} left", { count: p.stock })}</span>` : `<span class="sr-only" data-testid="stock-status">${t("In stock")}</span>`;
+  const action = p.stock === 0 ? `<button class="btn" disabled data-testid="add-to-cart" aria-label="${t("{name} is out of stock", { name: esc(p.name) })}">${t("Sold out")}</button>`
+    : p.variants || p.options ? `<a class="btn" href="/product/${p.id}" data-testid="choose-options" aria-label="${t("Choose options for {name}", { name: esc(p.name) })}">${t("Choose options")}</a>`
+    : `<button class="btn" data-add="${p.id}" data-testid="add-to-cart" aria-label="${t("Add {name} to cart", { name: esc(p.name) })}">${t("Add to cart")}</button>`;
+  const saving = p.originalPrice > p.price ? t("{percent}% off", { percent: Math.round((1 - p.price / p.originalPrice) * 100) }) : t("Sale");
+  return `<article class="product-card${p.stock === 0 ? ' is-sold-out' : ''}" data-testid="product-card" data-product-id="${p.id}" aria-label="${esc(p.name)}">
     <div class="thumb"><a href="/product/${p.id}" tabindex="-1" aria-hidden="true">${productImage(p)}</a>
-      ${p.onSale ? `<span class="badge warn" data-testid="sale-badge">${t("Sale")}</span>` : ''}
-      <button class="icon-btn" data-wish="${p.id}" aria-pressed="${wished}" aria-label="${t(wished ? 'Remove {name} from wishlist' : 'Add {name} to wishlist', { name: esc(p.name) })}" data-testid="wishlist-toggle">${wished ? '♥' : '♡'}</button></div>
+      ${p.onSale ? `<span class="sale-badge" data-testid="sale-badge">${saving}</span>` : ''}
+      <button class="wish-btn" data-wish="${p.id}" aria-pressed="${wished}" aria-label="${t(wished ? 'Remove {name} from wishlist' : 'Add {name} to wishlist', { name: esc(p.name) })}" data-testid="wishlist-toggle">${icon('heart')}</button></div>
     <div class="body">
-      <span class="cat">${esc(p.category)}</span>
       <a class="name" href="/product/${p.id}" data-testid="product-name">${esc(p.name)}</a>
-      ${stars(p.rating, p.reviewCount)}
+      <span class="cat">${esc(p.category)}</span>
+      ${cardRating(p)}
+      <span class="price${p.originalPrice ? ' is-reduced' : ''}" data-testid="product-price">${money(p.price)}${p.originalPrice ? `<s>${money(p.originalPrice)}</s>` : ''}</span>
       ${stock}
-      <div class="foot"><span class="price" data-testid="product-price">${money(p.price)}${p.originalPrice ? `<s>${money(p.originalPrice)}</s>` : ''}</span>${action}</div>
+      ${action}
     </div></article>`;
 }
 function loginFirst(msg) {
@@ -51,7 +59,7 @@ export async function toggleWishlist(id, name, btn) {
     if (on) await api(`/wishlist/${id}`, { method: 'DELETE' }); else await api('/wishlist', { method: 'POST', body: { productId: id } });
     on ? state.wishlist.delete(id) : state.wishlist.add(id);
     toast(on ? `Removed ${name} from wishlist` : `Saved ${name} to wishlist`, on ? 'info' : 'success');
-    if (btn) { btn.setAttribute('aria-pressed', String(!on)); btn.textContent = on ? '♡' : '♥'; btn.setAttribute('aria-label', t(on ? 'Add {name} to wishlist' : 'Remove {name} from wishlist', { name })); }
+    if (btn) { btn.setAttribute('aria-pressed', String(!on)); btn.setAttribute('aria-label', t(on ? 'Add {name} to wishlist' : 'Remove {name} from wishlist', { name })); }
     refreshCounts();
     document.dispatchEvent(new CustomEvent('wishlist-changed', { detail: { id, saved: !on } }));
   } catch (err) { if (err.status !== 401) toast(err.message, 'error'); }
@@ -84,27 +92,10 @@ export async function list(el, { query, isCurrent }) {
   if (!isCurrent()) return;
   const selected = new Set(q.category.split(',').filter(Boolean));
   el.innerHTML = `
-    ${!Object.values(q).some(Boolean) ? `<section class="vortex-store-hero" aria-labelledby="vortex-hero-title" data-testid="vortex-store-hero">
-      <div class="vortex-hero-copy"><p class="vortex-eyebrow">${t('THE VORTEX COLLECTION')}</p>
-        <h2 id="vortex-hero-title">${t('Everyday finds.')}<br><em>${t('Endless possibilities.')}</em></h2>
-        <p>${t('Discover considered essentials for your desk, your home, and everything in between.')}</p>
-        <div class="row"><a class="btn" href="#vortex-catalog">${t('Explore the collection')} <span aria-hidden="true">↗</span></a><a class="vortex-hero-secondary" href="/showroom">${t('Step into 3D')} <span aria-hidden="true">→</span></a></div>
-        <span class="vortex-hero-note" data-practice-only>${t('A practice store. Every interaction is a chance to learn.')}</span>
-      </div>
-      <div class="vortex-hero-media"><img src="/assets/products/vortex-hero.webp" width="1200" height="800" alt="${t('Headphones and a compact speaker on sculptural studio plinths')}" fetchpriority="high"><a class="vortex-hero-float" href="/shop?category=Electronics">${t('Find your next favorite')} <span aria-hidden="true">↗</span></a></div>
-    </section>
-    <nav class="vortex-category-rail" aria-label="${t('Shop by collection')}">
-      ${cats.map(c => `<a href="/shop?category=${encodeURIComponent(c.name)}" ${selected.has(c.name) ? 'aria-current="page"' : ''}>${esc(c.name)} <span aria-hidden="true">↗</span></a>`).join('')}
-    </nav>` : ''}
     <div class="promo-bar" data-testid="promo-bar"><span>🏷️ ${t("Use code")} <strong>SAVE10</strong> ${t("for 10% off")} · <span id="deal" data-testid="deal-of-day">${t("Loading today's deal…")}</span></span>
       <span>${t("Flash sale ends in")} <strong class="mono" data-testid="sale-countdown" id="countdown">--:--:--</strong></span></div>
-    <div class="page-head" id="vortex-catalog">
+    <div class="page-head">
       <h1 data-testid="shop-title">${q.q ? t("Results for “{query}”", { query: esc(q.q) }) : t("All products")}</h1>
-      <form class="row search-suggest-wrap" id="search-form" role="search" style="flex:1;max-width:460px;flex-wrap:nowrap">
-        <input type="search" name="q" value="${esc(q.q)}" placeholder="${t("Search products…")}" aria-label="${t("Search products")}" data-testid="search" autocomplete="off" aria-autocomplete="list" aria-controls="search-suggestions">
-        <ul class="search-suggestions" id="search-suggestions" role="listbox" aria-label="${t("Suggestions")}" data-testid="search-suggestions" hidden></ul>
-        <button class="btn" data-testid="search-btn">${t("Search")}</button>
-      </form>
     </div>
     <button class="btn secondary filters-toggle" id="filters-toggle" aria-expanded="false" aria-controls="filters" data-testid="filters-toggle" style="margin-bottom:14px">${t("⚙ Filters")}</button>
     <div class="shop-layout">
@@ -209,21 +200,12 @@ export async function list(el, { query, isCurrent }) {
   pager.onclick = e => { const b = e.target.closest('[data-page]'); if (!b || b.disabled) return; params.page = b.dataset.page; sync(true); load(); window.scrollTo(0, 0); };
   const refilter = () => { params.page = ''; sync(); load(); };
 
-  const sf = $('#search-form', el);
-  let searchTimer;
+  // the search box itself lives in the site header (search.js)
   const search = () => {
-    params.q = sf.q.value.trim();
+    if (!isCurrent()) return;
+    params.q = searchTerm();
     $('[data-testid=shop-title]', el).textContent = params.q ? t("Results for “{query}”", { query: params.q }) : t("All products");
     refilter();
-  };
-  sf.q.oninput = () => {
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => { if (isCurrent()) search(); }, 400);
-  };
-  sf.onsubmit = e => {
-    e.preventDefault();
-    clearTimeout(searchTimer);
-    search();
   };
   $$('[name=category]', el).forEach(cb => (cb.onchange = () => { params.category = $$('[name=category]:checked', el).map(c => c.value).join(','); refilter(); }));
   $('[name=inStock]', el).onchange = e => { params.inStock = e.target.checked ? 'true' : ''; refilter(); };
@@ -231,10 +213,10 @@ export async function list(el, { query, isCurrent }) {
   grid.addEventListener('click', e => {
     const dym = e.target.closest('[data-testid=did-you-mean-link]');
     if (!dym) return;
-    e.preventDefault(); sf.q.value = dym.dataset.q; search();
+    e.preventDefault(); setSearchTerm(dym.dataset.q); search();
   });
-  bindSuggestions(sf, el, isCurrent, search);
-  if (query.get('focus') === 'search') sf.q.focus(); // mobile tab bar "Search"
+  onLiveSearch(search);
+  if (query.get('focus') === 'search') focusSearch(); // mobile tab bar "Search"
   const ratingFilter = $('[name=minRating]', el);
   if (ratingFilter) ratingFilter.onchange = e => { params.minRating = e.target.value; refilter(); };
   $('#apply-price', el).onclick = () => { params.minPrice = $('[name=minPrice]', el).value; params.maxPrice = $('[name=maxPrice]', el).value; refilter(); };
@@ -243,51 +225,6 @@ export async function list(el, { query, isCurrent }) {
   $('#clear-filters', el).onclick = () => navigate('/shop');
   $('#filters-toggle', el).onclick = e => { const f = $('#filters', el); const open = !f.classList.contains('open'); f.classList.toggle('open', open); e.currentTarget.setAttribute('aria-expanded', String(open)); };
   bindCardActions(grid, id => items.find(p => p.id === id));
-  load();
-}
-
-
-
-
-/* ---------- SRS CAT-03: search suggestions after two characters ---------- */
-function bindSuggestions(form, root, isCurrent, runSearch) {
-  const input = form.q, list = $('#search-suggestions', root);
-  let timer, active = -1, options = [], seq = 0;
-  const close = () => { list.hidden = true; list.innerHTML = ''; input.removeAttribute('aria-activedescendant'); active = -1; options = []; };
-  const highlight = i => {
-    options.forEach((o, k) => o.setAttribute('aria-selected', String(k === i)));
-    active = i;
-    if (options[i]) input.setAttribute('aria-activedescendant', options[i].id); else input.removeAttribute('aria-activedescendant');
-  };
-  const choose = o => {
-    if (!o) return;
-    close();
-    if (o.dataset.productId) navigate(`/product/${o.dataset.productId}`);
-    else if (o.dataset.q) { input.value = o.dataset.q; runSearch(); }
-  };
-  const fetchSuggestions = async () => {
-    const term = input.value.trim();
-    if (term.length < 2) return close();
-    const mine = ++seq;
-    let d;
-    try { d = await api(`/search/suggest?q=${encodeURIComponent(term)}`, { quiet: true }); } catch { return close(); }
-    if (mine !== seq || !isCurrent() || document.activeElement !== input) return;
-    const rows = d.suggestions.map((p, i) => `<li role="option" id="sugg-${i}" aria-selected="false" data-testid="search-suggestion" data-product-id="${p.id}"><span>${esc(p.name)}</span><span class="small muted">${esc(p.category)}</span></li>`);
-    if (!d.suggestions.length && d.didYouMean) rows.push(`<li role="option" id="sugg-dym" aria-selected="false" data-testid="suggestion-did-you-mean" data-q="${esc(d.didYouMean)}">${t("Did you mean")} <strong>${esc(d.didYouMean)}</strong>?</li>`);
-    if (!rows.length) rows.push(`<li class="small muted" data-testid="no-suggestions">${t("No suggestions")}</li>`);
-    list.innerHTML = rows.join('');
-    options = $$('[role=option]', list);
-    list.hidden = false; active = -1;
-  };
-  input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(fetchSuggestions, 150); });
-  input.addEventListener('keydown', e => {
-    if (list.hidden || !options.length) return;
-    if (e.key === 'ArrowDown') { e.preventDefault(); highlight((active + 1) % options.length); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); highlight((active - 1 + options.length) % options.length); }
-    else if (e.key === 'Enter' && active >= 0) { e.preventDefault(); choose(options[active]); }
-    else if (e.key === 'Escape') { close(); }
-  });
-  list.addEventListener('mousedown', e => { const o = e.target.closest('[role=option]'); if (o) { e.preventDefault(); choose(o); } });
-  input.addEventListener('blur', () => setTimeout(close, 100));
-  form.addEventListener('submit', () => { clearTimeout(timer); seq++; close(); });
+  if (searchTerm() !== q.q) search(); // typed while this page was still loading
+  else load();
 }

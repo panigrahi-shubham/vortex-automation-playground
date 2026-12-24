@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="/css/practice-labs.css">
   <link rel="stylesheet" href="/css/modes.css">
   <link rel="stylesheet" href="/css/srs.css">
+  <link rel="stylesheet" href="/css/storefront.css">
   <script>
     // apply theme before first paint (no flash) — stored per browser
     try { const t = localStorage.getItem('shoplab.theme'); if (t) document.documentElement.dataset.theme = t; } catch {}
@@ -28,53 +29,101 @@
   <a class="skip" href="#app">Skip to content</a>
   <div class="loader" id="loader" data-testid="loader" role="progressbar" aria-label="Loading" hidden></div>
 
-  <header class="site-header">
+  <!-- Icon set: line icons drawn for this site. The cat-* icons also stand in for products without a photo. -->
+  <svg hidden aria-hidden="true">
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10A4.2 4.2 0 0 1 12 7.4 4.2 4.2 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/></symbol>
+    <symbol id="i-bag" viewBox="0 0 24 24"><path d="M5.5 8h13l1 12.5h-15zM9 10.5V7a3 3 0 0 1 6 0v3.5"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.8-4 3.8-6 7.5-6s6.7 2 7.5 6"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-store" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9.5h-5.5V15h-5v5.5H4z"/></symbol>
+    <symbol id="i-box" viewBox="0 0 24 24"><path d="M4 8l8-4.5L20 8v8.5L12 21l-8-4.5zM4 8l8 4.5L20 8M12 12.5V21"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.5 3.5 5.3 3.5 8.5s-1.1 6-3.5 8.5c-2.4-2.5-3.5-5.3-3.5-8.5s1.1-6 3.5-8.5z"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6 9.5l6 6 6-6"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/></symbol>
+    <symbol id="i-truck" viewBox="0 0 24 24"><path d="M2.5 6h11v10.5h-11zM13.5 10h4l3.5 3.5v3h-7.5z"/><circle cx="7" cy="17.5" r="2"/><circle cx="17" cy="17.5" r="2"/></symbol>
+    <symbol id="i-return" viewBox="0 0 24 24"><path d="M4 9.5h10.5a5 5 0 0 1 0 10H8M4 9.5l4-4M4 9.5l4 4"/></symbol>
+    <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3.5 12.5v-9h9l8.5 8.5-9 9z"/><circle cx="8" cy="8" r="1.3"/></symbol>
+    <symbol id="i-cat-electronics" viewBox="0 0 24 24"><path d="M4.5 14v-2a7.5 7.5 0 0 1 15 0v2M4.5 13.5h2.7v6.3H6a1.5 1.5 0 0 1-1.5-1.5zM19.5 13.5h-2.7v6.3H18a1.5 1.5 0 0 0 1.5-1.5z"/></symbol>
+    <symbol id="i-cat-books" viewBox="0 0 24 24"><path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5zM12 6.5v13"/></symbol>
+    <symbol id="i-cat-home" viewBox="0 0 24 24"><path d="M8.5 3.5h7L19 11.5H5zM12 11.5v9M8 20.5h8"/></symbol>
+    <symbol id="i-cat-toys" viewBox="0 0 24 24"><path d="M12 2.5L18 9l-6 8-6-8zM12 2.5V17M6 9h12M12 17c0 2.2 2.3 1.6 2.3 3.3 0 .8-.6 1.2-1.5 1.2"/></symbol>
+    <symbol id="i-cat-fashion" viewBox="0 0 24 24"><path d="M8.5 3.5L3 6.5 5 11l2-1v10.5h10V10l2 1 2-4.5-5.5-3a3.5 3.5 0 0 1-7 0z"/></symbol>
+    <symbol id="i-cat-sports" viewBox="0 0 24 24"><path d="M7 7v10M4 9.5v5M17 7v10M20 9.5v5M7 12h10"/></symbol>
+    <symbol id="i-cat-beauty" viewBox="0 0 24 24"><path d="M9.5 9.5h5a2 2 0 0 1 2 2v8a1.5 1.5 0 0 1-1.5 1.5H9a1.5 1.5 0 0 1-1.5-1.5v-8a2 2 0 0 1 2-2zM10 9.5v-3h4v3M12 6.5v-3h3.5M7.5 14.5h9"/></symbol>
+    <symbol id="i-cat-garden" viewBox="0 0 24 24"><path d="M12 21v-9M12 12c0-4-2.5-6.5-7.5-6.5 0 4.5 2.5 6.5 7.5 6.5zM12 15c0-3.3 2.3-5.5 7.5-5.5 0 3.8-2.7 5.5-7.5 5.5z"/></symbol>
+  </svg>
+
+  <header class="site-header store-header">
     <div class="header-inner">
-      <button class="icon-btn hamburger btn-ghost-dark" id="hamburger" aria-label="Open menu" aria-expanded="false" aria-controls="main-nav" data-testid="hamburger">☰</button>
-      <a class="brand" href="/shop" data-testid="brand" aria-label="Vortex QA home" data-store-label="Vortex home" data-practice-label="Vortex QA home"><span class="brand-mark" aria-hidden="true">V</span><span class="brand-copy"><span class="brand-name">VORTEX<span class="vortex-brand-qa" data-practice-only> QA</span></span><small><span data-practice-only>EXPLORE. INTERACT. TEST.</span><span data-store-only>EVERYDAY FINDS. DELIVERED.</span></small></span></a>
-      <nav class="main-nav" id="main-nav" aria-label="Main" data-testid="main-nav">
-        <a href="/shop" data-testid="nav-shop">Shop</a>
-        <div class="nav-categories" data-testid="nav-categories">
-          <button type="button" class="nav-categories-btn" id="nav-categories-btn" aria-haspopup="true" aria-expanded="false" aria-controls="nav-categories-menu" data-testid="nav-categories-btn">Categories <span aria-hidden="true">▾</span></button>
-          <div class="menu" id="nav-categories-menu" data-testid="nav-categories-menu">
-            <a href="/shop?category=Electronics">Electronics</a><a href="/shop?category=Books">Books</a><a href="/shop?category=Home">Home</a><a href="/shop?category=Toys">Toys</a><a href="/shop?category=Fashion">Fashion</a><a href="/shop?category=Sports">Sports</a><a href="/shop?category=Beauty">Beauty</a><a href="/shop?category=Garden">Garden</a>
-          </div>
-        </div>
-        <a href="/shop?onSale=true" data-testid="nav-deals">Deals</a>
-        <a href="/orders" data-testid="nav-orders" data-auth>Orders</a>
-        <a href="/admin" data-testid="nav-admin" data-admin hidden>Admin</a>
-        <span class="nav-group-label" data-practice-only data-testid="nav-practice-label" aria-hidden="true">Practice</span>
-        <a href="/lab" data-testid="nav-lab" data-practice-only>UI Lab</a>
-        <a href="/showroom" data-testid="vortex-nav-showroom" data-practice-only>3D Studio</a>
-        <a href="/business" data-testid="nav-business" data-practice-only>Business</a>
-        <a href="/mailbox" data-testid="nav-mailbox" data-legacy-only data-practice-only>Test Inbox</a>
-        <a href="/docs" data-testid="nav-docs" data-practice-only>API testing</a>
-      </nav>
+      <button class="icon-btn hamburger btn-ghost-dark" id="hamburger" aria-label="Open menu" aria-expanded="false" aria-controls="main-nav" data-testid="hamburger"><svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg></button>
+      <a class="brand" href="/" data-testid="brand" aria-label="Vortex QA home" data-store-label="Vortex home" data-practice-label="Vortex QA home"><span class="brand-mark" aria-hidden="true">V</span><span class="brand-name">VORTEX<span class="vortex-brand-qa" data-practice-only> QA</span></span></a>
+      <form class="store-search" id="search-form" role="search">
+        <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+        <input type="search" name="q" placeholder="Search products…" aria-label="Search products" data-testid="search" autocomplete="off" aria-autocomplete="list" aria-controls="search-suggestions">
+        <button type="button" class="palette-btn" id="palette-btn" aria-label="Search (Ctrl+K)" data-testid="palette-open" title="Search products and pages">Ctrl+K</button>
+        <button class="btn" data-testid="search-btn">Search</button>
+        <ul class="search-suggestions" id="search-suggestions" role="listbox" aria-label="Suggestions" data-testid="search-suggestions" hidden></ul>
+      </form>
       <div class="header-actions">
         <div class="vortex-language-options" data-testid="vortex-language-options" hidden>
+          <svg class="icon" aria-hidden="true"><use href="#i-globe"/></svg>
           <label for="vortex-language" class="sr-only">Language</label>
           <select id="vortex-language" data-testid="vortex-language">
             <option value="en" lang="en">English · USD</option>
             <option value="hi" lang="hi">हिन्दी · USD</option>
           </select>
         </div>
-        <button class="icon-link palette-btn" id="palette-btn" aria-label="Search (Ctrl+K)" data-testid="palette-open" title="Search (Ctrl+K)">⌕</button>
-        <a class="icon-link" href="/wishlist" data-testid="nav-wishlist" aria-label="Wishlist">♡ <span class="count" id="wishlist-count" data-testid="wishlist-count">0</span></a>
-        <a class="icon-link" href="/cart" data-testid="nav-cart" aria-label="Cart"><span class="vortex-bag-icon" aria-hidden="true"></span><span class="count" id="cart-count" data-testid="cart-badge">0</span></a>
         <div id="user-slot"></div>
+        <a class="icon-link" href="/wishlist" data-testid="nav-wishlist" aria-label="Wishlist"><svg class="icon" aria-hidden="true"><use href="#i-heart"/></svg><span class="count" id="wishlist-count" data-testid="wishlist-count" data-zero="true">0</span></a>
+        <a class="icon-link" href="/cart" data-testid="nav-cart" aria-label="Cart"><svg class="icon" aria-hidden="true"><use href="#i-bag"/></svg><span class="count" id="cart-count" data-testid="cart-badge" data-zero="true">0</span></a>
       </div>
     </div>
+    <nav class="main-nav" id="main-nav" aria-label="Main" data-testid="main-nav">
+      <div class="nav-categories" data-testid="nav-categories">
+        <button type="button" class="nav-categories-btn" id="nav-categories-btn" aria-haspopup="true" aria-expanded="false" aria-controls="nav-categories-menu" data-testid="nav-categories-btn">Categories <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+        <div class="menu" id="nav-categories-menu" data-testid="nav-categories-menu">
+          <a href="/shop?category=Electronics"><svg class="icon" aria-hidden="true"><use href="#i-cat-electronics"/></svg>Electronics</a>
+          <a href="/shop?category=Books"><svg class="icon" aria-hidden="true"><use href="#i-cat-books"/></svg>Books</a>
+          <a href="/shop?category=Home"><svg class="icon" aria-hidden="true"><use href="#i-cat-home"/></svg>Home</a>
+          <a href="/shop?category=Toys"><svg class="icon" aria-hidden="true"><use href="#i-cat-toys"/></svg>Toys</a>
+          <a href="/shop?category=Fashion"><svg class="icon" aria-hidden="true"><use href="#i-cat-fashion"/></svg>Fashion</a>
+          <a href="/shop?category=Sports"><svg class="icon" aria-hidden="true"><use href="#i-cat-sports"/></svg>Sports</a>
+          <a href="/shop?category=Beauty"><svg class="icon" aria-hidden="true"><use href="#i-cat-beauty"/></svg>Beauty</a>
+          <a href="/shop?category=Garden"><svg class="icon" aria-hidden="true"><use href="#i-cat-garden"/></svg>Garden</a>
+        </div>
+      </div>
+      <a href="/shop" data-testid="nav-shop">Shop</a>
+      <a class="nav-category" href="/shop?category=Electronics" data-store-only>Electronics</a>
+      <a class="nav-category" href="/shop?category=Books" data-store-only>Books</a>
+      <a class="nav-category" href="/shop?category=Home" data-store-only>Home</a>
+      <a class="nav-category" href="/shop?category=Toys" data-store-only>Toys</a>
+      <a class="nav-category" href="/shop?category=Fashion" data-store-only>Fashion</a>
+      <a class="nav-category" href="/shop?category=Sports" data-store-only>Sports</a>
+      <a class="nav-category" href="/shop?category=Beauty" data-store-only>Beauty</a>
+      <a class="nav-category" href="/shop?category=Garden" data-store-only>Garden</a>
+      <a href="/shop?onSale=true" data-testid="nav-deals">Deals</a>
+      <a href="/orders" data-testid="nav-orders" data-auth>Orders</a>
+      <a href="/admin" data-testid="nav-admin" data-admin hidden>Admin</a>
+      <span class="nav-group-label" data-practice-only data-testid="nav-practice-label" aria-hidden="true">Practice</span>
+      <a href="/lab" data-testid="nav-lab" data-practice-only>UI Lab</a>
+      <a href="/showroom" data-testid="vortex-nav-showroom" data-practice-only>3D Studio</a>
+      <a class="nav-extra" href="/interview" data-testid="nav-interview" data-practice-only>Interview prep</a>
+      <a href="/business" data-testid="nav-business" data-practice-only>Business</a>
+      <a href="/mailbox" data-testid="nav-mailbox" data-legacy-only data-practice-only>Test Inbox</a>
+      <a href="/docs" data-testid="nav-docs" data-practice-only>API testing</a>
+    </nav>
   </header>
 
   <div class="vortex-practice-banner" id="vortex-practice-banner" data-testid="vortex-practice-banner" hidden>Personal practice workspace <a href="/practice">Manage defects and reset →</a></div>
   <main id="app" tabindex="-1" aria-live="polite"></main>
   <!-- SRS NFR-04: bottom tab bar on small screens -->
   <nav class="tab-bar" aria-label="Quick links" data-testid="tab-bar">
-    <a href="/shop" data-tab="shop"><span aria-hidden="true">⌂</span>Shop</a>
-    <a href="/shop?focus=search" data-tab="search"><span aria-hidden="true">⌕</span>Search</a>
-    <a href="/cart" data-tab="cart"><span aria-hidden="true">🛍</span>Cart <span class="tab-count" data-testid="tab-bar-cart-count" data-zero="true">0</span></a>
-    <a href="/orders" data-tab="orders"><span aria-hidden="true">☰</span>Orders</a>
-    <a href="/account/dashboard" data-tab="account"><span aria-hidden="true">◯</span>Account</a>
+    <a href="/shop" data-tab="shop"><svg class="icon" aria-hidden="true"><use href="#i-store"/></svg>Shop</a>
+    <a href="/shop?focus=search" data-tab="search"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>Search</a>
+    <a href="/cart" data-tab="cart"><svg class="icon" aria-hidden="true"><use href="#i-bag"/></svg>Cart <span class="tab-count" data-testid="tab-bar-cart-count" data-zero="true">0</span></a>
+    <a href="/orders" data-tab="orders"><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg>Orders</a>
+    <a href="/account/dashboard" data-tab="account"><svg class="icon" aria-hidden="true"><use href="#i-user"/></svg>Account</a>
   </nav>
 
   <footer class="site-footer">
