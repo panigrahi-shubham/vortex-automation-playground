@@ -1,5 +1,6 @@
 import { $, $$, api, esc, money, stars, productImage, toast, state, isAuthed, setTitle, fmtDate, field, showErrors, clearErrors, formAlert, busy, ApiError, isDatabaseMode } from '../core.js';
 import { addToCart, toggleWishlist, productCard, bindCardActions } from './shop.js';
+import { rememberProduct } from '../recent.js';
 import { productFacts, deliveryEstimates, formatWindow, shortDate } from '../product-details.js';
 
 export async function render(el, { params, isCurrent }) {
@@ -17,6 +18,7 @@ export async function render(el, { params, isCurrent }) {
   }
   if (!isCurrent()) return;
   setTitle(p.name);
+  rememberProduct(p.id);
   const db = isDatabaseMode();
   const maxQty = Math.max(1, Math.min(10, p.stock));
   const wished = state.wishlist.has(p.id);

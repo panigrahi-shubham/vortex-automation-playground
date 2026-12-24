@@ -10,6 +10,7 @@ api.use(guard);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const r2 = n => Math.round(n * 100) / 100;
 const fail = (res, status, error, extra = {}) => res.status(status).json({ error, ...extra });
+let mockpay; // hosted payment page, registered near the end of this file
 let accountRoutes, orderRoutes; // SRS ACC-01/02 and ORD-02..04, registered near the end of this file
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const strongPassword = p => typeof p === 'string' && p.length >= 8 && /[a-z]/.test(p) && /[A-Z]/.test(p) && /\d/.test(p);
@@ -604,6 +605,7 @@ function paymentRecord(card, pay) {
   if (method === 'wallet') return { method, brand: 'Vortex Pay', account: String(pay.walletEmail).toLowerCase() };
   if (method === 'upi') return { method, brand: 'UPI', upiId: String(pay.upiId).toLowerCase() };
   if (method === 'cod') return { method, brand: 'Cash on delivery', dueOnDelivery: true };
+  if (method === 'gateway') return { method, brand: 'MockPay', account: pay.account, sessionId: pay.sessionId };
   return { method: 'card', brand: card.startsWith('4') ? 'Visa' : card.startsWith('5') ? 'Mastercard' : 'Card', last4: card.slice(-4) };
 }
 function luhn(num) {
@@ -615,7 +617,12 @@ function luhn(num) {
   }
   return sum % 10 === 0;
 }
-const PAYMENT_METHODS = ['card', 'wallet', 'upi', 'cod'];
+function expiryError(value) {
+  const m = /^(\d{2})\s*\/\s*(\d{2})$/.exec(value || '');
+  if (!m || +m[1] < 1 || +m[1] > 12) return 'Use MM/YY';
+  return new Date(2000 + +m[2], +m[1], 1) <= new Date() ? 'Card has expired' : null; // first day of the month after expiry
+}
+const PAYMENT_METHODS = ['card', 'gateway', 'wallet', 'upi', 'cod'];
 const COD_LIMIT = 500;
 function validateCheckout(body, user) {
   const { address = {}, payment = {} } = body || {};
@@ -637,21 +644,17 @@ function validateCheckout(body, user) {
     else if (address.country !== 'IN') f.upiId = 'UPI is only available for delivery addresses in India';
     return { fields: f, card: null, method };
   }
-  if (method === 'cod') return { fields: f, card: null, method };
+  if (method === 'cod' || method === 'gateway') return { fields: f, card: null, method };
   const card = String(payment.cardNumber || '').replace(/\s+/g, '');
   if (!/^\d{13,19}$/.test(card) || !luhn(card)) f.cardNumber = 'Enter a valid card number';
-  const m = /^(\d{2})\s*\/\s*(\d{2})$/.exec(payment.expiry || '');
-  if (!m || +m[1] < 1 || +m[1] > 12) f.expiry = 'Use MM/YY';
-  else {
-    const exp = new Date(2000 + +m[2], +m[1], 1); // first day of month after expiry
-    if (exp <= new Date()) f.expiry = 'Card has expired';
-  }
+  const expiry = expiryError(payment.expiry);
+  if (expiry) f.expiry = expiry;
   if (!/^\d{3,4}$/.test(payment.cvv || '')) f.cvv = 'CVV must be 3 or 4 digits';
   if (!payment.cardName || !payment.cardName.trim()) f.cardName = 'Name on card is required';
   return { fields: f, card, method };
 }
-function placeOrder(req, address, card, pay = { method: 'card' }) {
-  const view = cartView(req);
+// `view` is the cart being paid for; a hosted payment passes the cart as it was when the payment started.
+function placeOrder(req, address, card, pay = { method: 'card' }, view = cartView(req)) {
   for (const i of view.items) {
     const p = db.products.find(x => x.id === i.productId);
     if (stockOf(p, i.variant) < i.qty) return { error: [409, `Only ${stockOf(p, i.variant)} left of ${p.name}`] };
@@ -670,7 +673,9 @@ function placeOrder(req, address, card, pay = { method: 'card' }) {
   if (card && pay.saveCard === true && !req.user.guest) accountRoutes.saveCard(req.user, card, pay.expiry, pay.cardName || '');
   db.orders.unshift(order);
   if (view.coupon && COUPONS[view.coupon] && COUPONS[view.coupon].oncePerUser) db.couponUses[`${req.user.username}:${view.coupon}`] = order.id;
-  db.carts[req.user.username] = emptyCart(req.user.username);
+  const paidQty = Object.fromEntries(view.items.map(i => [i.lineId, i.qty]));
+  const left = cartOf(req.user.username).items.map(i => ({ ...i, qty: i.qty - (paidQty[i.lineId] || 0) })).filter(i => i.qty > 0);
+  db.carts[req.user.username] = { ...emptyCart(req.user.username), items: left }; // keep anything added while paying
   sendMail(req.user.email, `Order ${order.id} confirmed`, `Thanks for your order! Total charged: $${total.toFixed(2)}.`);
   return { order };
 }
@@ -707,6 +712,12 @@ api.post('/checkout', auth, (req, res) => {
   const pay = req.body.payment || {};
   if (method === 'wallet' && String(pay.walletEmail).toLowerCase() === 'declined@vortexpay.test') return fail(res, 402, 'Your wallet declined the payment', { code: 'wallet_declined' });
   if (method === 'upi' && String(pay.upiId).toLowerCase().startsWith('fail@')) return fail(res, 402, 'The UPI request was declined in your bank app', { code: 'upi_declined' });
+  if (method === 'gateway') {
+    const short = view.items.find(i => i.stock < i.qty);
+    if (short) return fail(res, 409, `Only ${short.stock} left of ${short.name}`);
+    const s = mockpay.createSession({ username: req.user.username, address: { ...req.body.address }, view, idempotencyKey: idemKey(req) });
+    return res.status(202).json({ status: 'requires_redirect', sessionId: s.id, redirectUrl: `/mockpay/${s.id}` });
+  }
   const outcome = CARD_OUTCOMES[card];
   if (outcome) return fail(res, outcome[0], outcome[1], { code: outcome[2] });
   if (card === TIMEOUT_CARD) {
@@ -884,6 +895,11 @@ api.get('/test/mailbox', (req, res) => {
 api.delete('/test/mailbox', (req, res) => { db.mailbox = []; res.json({ ok: true }); });
 require('./srs-test-routes')(api, { db, auth, fail, FLOW, setStatus, placeOrder, cartView, lineId, COUPONS });
 orderRoutes = require('./srs-order-routes')(api, { db, auth, admin, fail, sendMail, emit, productionLocked, bug });
+mockpay = require('./mockpay-routes')(api, {
+  db, auth, fail, placeOrder, expiryError, nowOf: req => orderRoutes.nowOf(req),
+  rememberOrder: (order, key) => { if (key) db.idempotency[key] = order.id; },
+  cardOutcomes: CARD_OUTCOMES, otpCards: THREE_DS_CARDS, timeoutCard: TIMEOUT_CARD
+});
 const sellerRoutes = require('./srs-seller-routes')(api, { db, auth, fail, SELLERS, CATEGORIES, sendMail, recomputeRatings, nowOf: req => orderRoutes.nowOf(req) });
 require('./srs-message-routes')(api, { db, auth, fail, SELLERS, sellers: sellerRoutes });
 accountRoutes = require('./srs-account-routes')(api, { db, auth, fail, issueSession, publicUser, sendMail, COUNTRIES, EMAIL_RE, strongPassword, luhn });

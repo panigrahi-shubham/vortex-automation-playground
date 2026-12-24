@@ -306,6 +306,9 @@
           <tr><td><code>4000 0000 0000 0119</code></td><td>Network timeout: HTTP 504 after 10 seconds, no order</td></tr>
         </tbody>
       </table></div>
+      <h3>MockPay hosted payment (legacy memory mode)</h3>
+      <p>Choose <strong>MockPay secure page</strong> at checkout to pay on a separate page and return to the store. The cards above work there too, plus <code>5555 5555 5555 4444</code> (approved) and the UPI IDs <code>success@mockpay</code>, <code>pending@mockpay</code> and <code>fail@mockpay</code>. Other card numbers are refused.</p>
+      <p>The order is created by a signed webhook, not by the browser returning. Three declines end a payment, and an unpaid one expires after 15 minutes. The routes, signature format and secret are in the <a href="/docs">API reference</a>. Reference coverage lives in <code>tests/e2e/mockpay.spec.ts</code> and <code>tests/api/mockpay.api.spec.ts</code>.</p>
       <h3>Coupons</h3>
       <div class="table-wrap"><table>
         <thead><tr><th scope="col">Code</th><th scope="col">Effect</th></tr></thead>
@@ -383,6 +386,7 @@
       <h2 id="vortex-practice-title">Personal defect practice and 3D interactions</h2>
       <p>Open <a href="/practice">your practice workspace</a> in PostgreSQL mode and sign in. Select any of BUG-01 through BUG-08, save the settings, and reproduce the issue in the store. Reset affects your workspace. A stale reset returns 409 until you refresh.</p>
       <p>Use <a href="/showroom">3D Studio</a> to practice canvas interaction alongside accessible controls. Load the preview, choose a finish, rotate with the slider or a drag, and reset. The photo stays available when WebGL cannot start. Auto-rotation respects reduced motion.</p>
+      <p>Use the <a href="/lab/three-model">3D model in a modal</a> to click parts drawn on a canvas. While it is open, <code>window.vortex3d.locate('Head')</code> returns where a part is and whether it can be clicked. Challenge mode removes this helper. Reference coverage lives in <code>tests/e2e/three-model.spec.ts</code>.</p>
       <p>Reference coverage lives in <code>tests/e2e/vortex-studio.spec.ts</code> and <code>tests/workflows/database-practice.test.cjs</code>. The original seeded-bug spec supplies the eight behavioral examples. Product photographs are local assets and remain available offline after installation.</p>
     </section>
     <section class="guide-section" aria-labelledby="quality-title">

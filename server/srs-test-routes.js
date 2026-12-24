@@ -85,6 +85,7 @@ module.exports = function registerSrsTestRoutes(api, { db, auth, fail, FLOW, set
     db.carts[user] = { items: [], coupon: null, shipping: 'standard', saved: [] };
     db.wishlists[user] = [];
     if (db.clocks) delete db.clocks[user];
+    for (const s of Object.values(db.mockpaySessions)) if (s.username === user) { s.pending = null; delete db.mockpaySessions[s.id]; }
     delete db.disruptions[user]; delete db.loginFailures[user]; delete db.loginLocks[user];
     db.couponUses = Object.fromEntries(Object.entries(db.couponUses || {}).filter(([k]) => !k.startsWith(`${user}:`)));
     db.mailbox = db.mailbox.filter(m => m.to !== email);

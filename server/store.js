@@ -165,6 +165,8 @@ function reset() {
   db.wishlists = {};     // username -> [productId]
   db.orders = [];        // all orders, newest first
   db.challenges = {};    // 3DS challengeId -> { username, payload }
+  db.mockpaySessions = {}; // MockPay session id -> hosted payment session
+  db.mockpayEvents = {};   // MockPay event id -> true once handled
   db.mailbox = [];       // fake email inbox
   db.helpfulVotes = {};  // `${reviewId}:${username}` -> true (PDP-02)
   db.idempotency = {};   // `${username}:${Idempotency-Key}` -> order id (PAY-05)

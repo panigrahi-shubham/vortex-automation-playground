@@ -1,5 +1,6 @@
-import { $, $$, state, store, api, esc, navigate, isAuthed, isAdmin, setAuth, refreshCounts, refreshUnread, toast, ApiError, loadRuntime, isDatabaseMode, runtime, busy } from './core.js';
+import { $, $$, state, store, api, esc, navigate, isAuthed, isAdmin, setAuth, refreshCounts, refreshUnread, toast, ApiError, loadRuntime, isDatabaseMode, runtime, busy, icon } from './core.js';
 import { language, setLanguage, t } from './locale.js';
+import { syncSearch } from './search.js';
 
 /* ---------------- store / practice mode (SRS MODE-01..06) ---------------- */
 // The inline script in index.html sets <html data-mode> before first paint; this keeps it in sync.
@@ -35,12 +36,12 @@ languageSelect.onchange = () => {
 
 /* ---------------- routes (history API, lazy-loaded views) ---------------- */
 const routes = [
-  [/^\/$/, null],
+  [/^\/$/, 'home', 'render'],
   [/^\/login$/, 'auth', 'login'], [/^\/login\/verify$/, 'auth', 'verify'],
   [/^\/register$/, 'auth', 'register'], [/^\/forgot-password$/, 'auth', 'forgot'],
   [/^\/shop$/, 'shop', 'list'], [/^\/product\/(\d+)$/, 'product', 'render'],
   [/^\/wishlist$/, 'cart', 'wishlist'], [/^\/cart$/, 'cart', 'cart'],
-  [/^\/checkout\/complete\/([\w-]+)$/, 'checkout', 'complete'],
+  [/^\/checkout\/complete\/([\w-]+)$/, 'checkout', 'complete'], [/^\/checkout\/return$/, 'checkout', 'paymentReturn'],
   [/^\/checkout(?:\/(address|delivery|payment|review))?$/, 'checkout', 'wizard'],
   [/^\/orders$/, 'orders', 'list'], [/^\/orders\/([\w-]+)$/, 'orders', 'detail'],
   [/^\/settings$/, 'account', 'settings'],
@@ -49,7 +50,7 @@ const routes = [
   [/^\/business(?:\/(seller|travel|finance|learning))?$/, 'business', 'render'],
   [/^\/marketplace(?:\/(products|catalog|enquiries|files))?$/, 'marketplace', 'render'],
   [/^\/lab(?:\/([\w-]+))?$/, 'lab', 'render'], [/^\/mailbox$/, 'mailbox', 'render'], [/^\/docs$/, 'docs', 'render'],
-  [/^\/practice$/, 'practice', 'render'], [/^\/showroom$/, 'showroom', 'render'],
+  [/^\/practice$/, 'practice', 'render'], [/^\/interview$/, 'interview', 'render'], [/^\/showroom$/, 'showroom', 'render'],
   // SRS MSG-02 and SEL-01..03 (legacy memory mode)
   [/^\/messages(?:\/(THR-\d+))?$/, 'messages', 'render'],
   [/^\/seller(?:\/(new|products\/(\d+)))?$/, 'seller', 'render']
@@ -62,17 +63,17 @@ async function router() {
   const el = $('#app');
   const path = location.pathname.replace(/\/+$/, '') || '/';
   const query = new URLSearchParams(location.search);
-  const localized = /^\/(?:shop|cart|checkout(?:\/.*)?)$/.test(path);
+  const localized = /^\/(?:shop|cart|checkout(?:\/.*)?)?$/.test(path);
   document.documentElement.lang = localized ? language() : 'en';
   languageSelect.parentElement.hidden = !localized;
   languageSelect.labels[0].textContent = t('Language');
   $('[data-testid=nav-shop]').textContent = t('Shop');
   $('[data-testid=nav-cart]').setAttribute('aria-label', t('Cart'));
   closeMenus();
+  syncSearch(path, query);
   highlightNav(path);
   const match = routes.map(([re, mod, fn]) => ({ m: path.match(re), mod, fn })).find(r => r.m);
   if (!match) return notFound(el);
-  if (!match.mod) return navigate('/shop', { replace: true });
   try {
     const view = await import(`./views/${match.mod}.js`);
     if (id !== renderId) return;
@@ -93,7 +94,7 @@ function notFound(el) {
 }
 function highlightNav(path) {
   // SRS NFR-04: mark the current tab in the mobile tab bar
-  const tab = path.startsWith('/cart') ? 'cart' : path.startsWith('/orders') ? 'orders' : path.startsWith('/account') ? 'account' : path.startsWith('/shop') || path.startsWith('/product') ? 'shop' : '';
+  const tab = path.startsWith('/cart') ? 'cart' : path.startsWith('/orders') ? 'orders' : path.startsWith('/account') ? 'account' : path === '/' || path.startsWith('/shop') || path.startsWith('/product') ? 'shop' : '';
   $$('.tab-bar a').forEach(a => { a.dataset.tab === tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
   $$('.main-nav a').forEach(a => { const on = path === a.getAttribute('href') || path.startsWith(a.getAttribute('href') + '/'); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
 }
@@ -101,7 +102,7 @@ window.addEventListener('popstate', router);
 window.addEventListener('route', router);
 
 // Intercept same-origin links for client-side navigation
-const SERVER_PAGES = /^\/(api|terms|bank|mock-idp(?:[/?#]|$)|lab\/(?:popup|frame-outer|frame-inner)(?:[/?#]|$))/;
+const SERVER_PAGES = /^\/(api|terms|bank|mockpay|mock-idp(?:[/?#]|$)|lab\/(?:popup|frame-outer|frame-inner)(?:[/?#]|$))/;
 document.addEventListener('click', e => {
   const a = e.target.closest('a[href]');
   if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -121,13 +122,13 @@ function renderHeader() {
   $$('[data-auth]').forEach(el => (el.hidden = !isAuthed()));
   $$('[data-admin]').forEach(el => (el.hidden = !isAdmin()));
   if (!isAuthed()) {
-    slot.innerHTML = `<a class="icon-link" href="/login" data-testid="nav-login">Sign in</a>`;
+    slot.innerHTML = `<a class="icon-link" href="/login" data-testid="nav-login">${icon('user')}<span>Sign in</span></a>`;
     return;
   }
   const u = state.user || { username: '?' };
   slot.innerHTML = `<div class="user-menu">
     <button class="user-menu-btn" id="user-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="user-menu" data-testid="user-menu">
-      ${avatarHtml(u)}<span data-testid="user-name">${esc(u.name || u.username)}</span><span class="caret" aria-hidden="true">▾</span></button>
+      ${avatarHtml(u)}<span data-testid="user-name">${esc(u.name || u.username)}</span>${icon('chevron', 'caret')}</button>
     <div class="menu" id="user-menu" role="menu" aria-label="Account">
       <div class="small muted" style="padding:6px 10px">Signed in as <strong data-testid="signed-in-as">${esc(u.username)}</strong></div><hr>
       <a role="menuitem" href="/account" data-testid="menu-account">My account</a>
@@ -233,7 +234,7 @@ $('#c-reset').onclick = async () => {
 };
 
 /* ---------------- command palette (Ctrl/Cmd+K) ---------------- */
-const PAGES = [['Shop', '/shop'], ['Cart', '/cart'], ['Wishlist', '/wishlist'], ['Orders', '/orders'], ['Account', '/account'], ['UI Lab', '/lab'], ['Business portal', '/business'], ['B2B Marketplace', '/marketplace'], ['Seller centre', '/business/seller'], ['Business travel', '/business/travel'], ['Finance & banking', '/business/finance'], ['Learning academy', '/business/learning'], ['Test Inbox', '/mailbox'], ['API testing', '/docs'], ['Admin console', '/admin']];
+const PAGES = [['Home', '/'], ['Shop', '/shop'], ['Cart', '/cart'], ['Wishlist', '/wishlist'], ['Orders', '/orders'], ['Account', '/account'], ['UI Lab', '/lab'], ['Business portal', '/business'], ['B2B Marketplace', '/marketplace'], ['Seller centre', '/business/seller'], ['Business travel', '/business/travel'], ['Finance & banking', '/business/finance'], ['Learning academy', '/business/learning'], ['Test Inbox', '/mailbox'], ['API testing', '/docs'], ['Admin console', '/admin']];
 function openPalette() {
   if ($('.palette')) return;
   const el = document.createElement('div');
@@ -305,7 +306,7 @@ function connectEvents() {
     document.documentElement.dataset.storage = 'unavailable';
     document.title = 'Service unavailable · VORTEX';
     $('#chaos').hidden = true;
-    $$('.main-nav, .header-actions').forEach(el => { el.hidden = true; });
+    $$('.main-nav, .header-actions, .store-search').forEach(el => { el.hidden = true; });
     $('#app').innerHTML = `<section class="empty card" role="alert" data-testid="service-unavailable"><h1>Service temporarily unavailable</h1><p>We could not connect to the store. Please try again in a moment.</p><button class="btn" data-testid="retry-service">Try again</button><p><a href="/pages/testing-guide.html" target="_self">Read the testing guide</a></p></section>`;
     $('[data-testid="retry-service"]').onclick = () => location.reload();
     return;

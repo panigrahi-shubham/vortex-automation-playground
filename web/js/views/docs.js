@@ -38,6 +38,15 @@ const GROUPS = [
     ['POST', '/api/orders/:id/cancel', A, '409 once shipped'], ['GET', '/api/orders/:id/invoice', A, 'CSV download (token may be passed as ?token=)'],
     ['GET', '/api/events?token=', A, 'Server-Sent Events: order-status pushes']
   ]],
+  ['MockPay: fake hosted payment gateway', [
+    ['POST', '/api/checkout', A, 'payment { method: "gateway" } → 202 { status: "requires_redirect", sessionId, redirectUrl } · 409 stock'],
+    ['GET', '/api/mockpay/sessions/:id', '', 'What the hosted page shows: { status, amount, attemptsLeft, expiresAt } · sessions expire after 15 minutes'],
+    ['POST', '/api/mockpay/sessions/:id/pay', '', '{ method: "card", cardNumber, expiry, cvv } or { method: "upi", upiId } → 200 · 202 requires_code · 402 declined (3 tries) · 409 closed · 422 fields · 504 bank timeout'],
+    ['POST', '/api/mockpay/sessions/:id/confirm', '', '{ code } — code 123456'], ['POST', '/api/mockpay/sessions/:id/cancel', '', 'Shopper cancels'],
+    ['POST', '/api/mockpay/webhook', '', 'MockPay-Signature: t=<unix seconds>,v1=<HMAC-SHA256 hex of "t.rawBody">, secret mockpay-practice-secret → 200 · 400 bad, missing or 5-minute-old signature · 409 closed · 422 wrong amount'],
+    ['GET', '/api/payments/:id', A, 'The store\'s view: { status, orderId, error }'], ['GET', '/api/payments/:id/webhooks', A, 'Every webhook sent, with payload and signature'],
+    ['POST', '/api/payments/:id/webhooks/resend', A, 'Sends the last webhook again → { response: { duplicate: true } }, no second order']
+  ]],
   ['Admin (role=admin, else 403)', [
     ['GET', '/api/admin/stats', A, ''], ['GET', '/api/admin/products', A, ''], ['POST', '/api/admin/products', A, '{ name, category, price, stock, description }'],
     ['PUT', '/api/admin/products/:id', A, ''], ['DELETE', '/api/admin/products/:id', A, '204'],
