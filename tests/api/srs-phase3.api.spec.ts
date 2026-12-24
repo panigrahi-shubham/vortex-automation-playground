@@ -8,10 +8,14 @@ const sku = () => `T-${uniqueName().replace(/[^a-z0-9]/gi, '').slice(-12).toUppe
 async function upload(a: ShopApi, name = 'photo.png', type = 'image/png', data: Buffer = PNG_1PX) {
   return a.request.post(`/api/uploads?name=${encodeURIComponent(name)}`, { headers: { ...a.headers(), 'Content-Type': type }, data });
 }
-/** Creates a seller product. Published products need an image, so one is uploaded first. */
+/**
+ * Creates a seller product. Published products need an image, so one is uploaded first.
+ * These products stay in the shared catalog, so the name and description must avoid the words that the
+ * search tests expect to match exactly one product (keyboard, lamp, robot, webcam).
+ */
 async function sellerProduct(seller: ShopApi, overrides: Record<string, unknown> = {}) {
   const image = await ShopApi.ok(await upload(seller), 201);
-  const body = { name: `Test Lamp ${uniqueName()}`, description: 'A small desk lamp made for automated tests.', category: 'Home', images: [image.id], price: 40, sku: sku(), stock: 12, status: 'published', ...overrides };
+  const body = { name: `Test Vase ${uniqueName()}`, description: 'A small vase made for automated tests.', category: 'Home', images: [image.id], price: 40, sku: sku(), stock: 12, status: 'published', ...overrides };
   return ShopApi.ok(await seller.post('/seller/products', body), 201);
 }
 
