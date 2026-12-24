@@ -1,8 +1,20 @@
+# Hosts the public memory demo as one always-running process, so sign-ins, carts and orders stay together.
+# Data lives in memory: it resets on every deploy and whenever the free plan puts the server to sleep.
 services:
   - type: web
-    name: shoplab
+    name: vortex-qa
     runtime: node
     plan: free
-    buildCommand: npm install --omit=dev
-    startCommand: npm start
+    region: singapore
+    numInstances: 1 # memory mode breaks with more than one: each instance would have its own data
+    # The TypeScript build needs dev dependencies (compiler and type packages), even with NODE_ENV=production.
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: node server.js
     healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SHOPLAB_STORAGE
+        value: legacy
+      - key: VORTEX_PUBLIC_MEMORY_DEMO
+        value: "1"

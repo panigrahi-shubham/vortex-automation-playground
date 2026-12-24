@@ -37,6 +37,8 @@ Open `http://localhost:3000/shop` and register an account. The catalog seed does
 
 **Public memory demo.** Production (`NODE_ENV=production` or `VERCEL_ENV=production`) refuses memory mode unless you also set `VORTEX_PUBLIC_MEMORY_DEMO=1`. With `SHOPLAB_STORAGE=legacy` and that flag, a production deployment serves the in-memory API so the SRS phase 1–3 features work. Test controls (`/api/test/*`, `/api/reset`, `/api/chaos`) still return 404. Data lives in the server's memory, so it resets whenever the server restarts.
 
+Run the memory demo on **one** server process. Vercel can run several at once, and each has its own memory, so signed-in visitors lose their session, cart and orders. [`render.yaml`](render.yaml) sets up a single instance on Render: in the Render dashboard choose **New > Blueprint**, connect this repository, pick the branch and select **Deploy Blueprint**. The free plan sleeps after 15 minutes without visitors, takes about a minute to wake and then starts with fresh data.
+
 `GET /api/config` reports the selected storage. The SPA reads it before routing. These storage modes do **not** implement the planned Normal / Practice / Defect Lab runtime modes described in the master plan.
 
 The legacy suite is pinned to memory mode by `playwright.config.ts`. Stop another local server on port 3000 before letting Playwright manage its own server; otherwise a local run can reuse a server in the wrong mode. Do not run the reset-driven reference suite against a shared or public instance.
