@@ -2,7 +2,9 @@
 
 **Built to Break. Designed to Test.**
 
-[Visit the live playground](https://vortex-qa.vercel.app) · [Testing guide](https://vortex-qa.vercel.app/pages/testing-guide.html) · [About](https://vortex-qa.vercel.app/pages/about.html) · [Future roadmap](docs/ROADMAP.md)
+[Visit the live playground](https://vortex-qa.onrender.com) · [Testing guide](https://vortex-qa.onrender.com/pages/testing-guide.html) · [About](https://vortex-qa.onrender.com/pages/about.html) · [Future roadmap](docs/ROADMAP.md)
+
+The live site sleeps when nobody is using it, so the first visit can take about a minute to load.
 
 VORTEX is an existing Express and vanilla-JavaScript e-commerce application for practising browser, API and database automation. It includes catalog, account, cart, checkout and order journeys, a B2B business portal, UI Lab, network controls and intentionally defective legacy exercises.
 
